@@ -29,7 +29,7 @@ func startupBanner() {
 	if path != "" {
 		fmt.Println("登录凭据：已就绪")
 	} else {
-		fmt.Println("登录凭据：缺失，请在网页完成导入")
+		fmt.Println("登录凭据：缺失，请在网页扫码登录或导入")
 	}
 	if cfg.PasswordHash != "" {
 		fmt.Println("访问密码：已设置")

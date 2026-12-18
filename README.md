@@ -9,22 +9,23 @@ Web 版镜像的大头不是签到逻辑（那部分代码才几百 KB），而�
 Go 版做了三件事：
 
 1. 全部逻辑用 Go 标准库重写，签到/成长中心/通知直接打 HTTPS 接口，不经过 CLI。
-2. 静态编译（`CGO_ENABLED=0` + `-trimpath -ldflags="-s -w"`），把前端页面用 `go:embed` 编进单个二进制。
-3. 运行阶段只用 alpine 基础镜像（约 8MB），非 root 运行。
+2. 扫码登录也直接走腾讯插件授权协议（`state` → `token` → `account`），二维码用自写的纯 Go 编码器生成 SVG；不内置 Node、不内置 CLI、不引入任何第三方 Go 依赖。
+3. 静态编译（`CGO_ENABLED=0` + `-trimpath -ldflags="-s -w"`），前端用 `go:embed` 编进二进制，运行阶段只用 alpine（约 8MB），非 root 运行。
 
 对比：
 
 | 版本 | 镜像体积 | 扫码登录 |
 | --- | --- | --- |
-| workbuddy-signin-web:latest | ~445MB | 容器内扫码 |
+| workbuddy-signin-web:latest | ~445MB | 容器内驱动 CodeBuddy CLI |
 | workbuddy-signin-web:lite | ~146MB | 不支持，需导入凭据 |
-| **workbuddy-signin-go（本版）** | **~16MB** | 不支持，需导入凭据 |
+| **workbuddy-signin-go（本版）** | **~16MB** | **容器内扫码（纯 Go 实现，无需 CLI）** |
 
-> 与 Web 版 `lite` 一样：容器内不能扫码，凭据要在「登录与凭据」页导入。在任意一台已登录 WorkBuddy / CodeBuddy 的机器上导出凭据文件（`Tencent-Cloud.coding-copilot.info` 或 `workbuddy-desktop.info`），把内容粘进导入框即可。凭据约 28 天到期，到期后重新导入。
+> 在「登录与凭据」页点「发起登录」，页面直接显示二维码和授权链接；用 WorkBuddy / 腾讯 Copilot 扫码确认后，后端轮询换取 token 与账号信息，自动写入凭据文件。二维码 5 分钟有效，过期需重新发起。若已有其他机器上的明文凭据，也仍可在同一页手动导入。
 
 ## 功能
 
-- 扫码登录 → 改为**凭据导入**（见上）
+- 容器内扫码登录：纯 Go 生成二维码，轮询授权结果，自动落盘明文凭据
+- 凭据导入：仍支持粘贴 / 上传 `.info` 文件
 - 每日签到：签到、礼物、补登、连登兑换、抽奖、Buddy 一轮做完
 - 成长中心：能量、连签天数、积分余额、待完成任务
 - 定时调度：每天固定时间跑一次，另按间隔轮询补签
@@ -57,7 +58,7 @@ echo "<你的 GitHub Token>" | docker login ghcr.io -u <你的用户名> --passw
 
 Token 只需 `read:packages` 权限（在 GitHub → Settings → Developer settings → Personal access tokens 创建）。若仓库是公开的，多数情况下匿名即可拉取。
 
-浏览器访问 `http://你的机器IP:18765`。首次打开设密码（至少 6 位），然后到「登录与凭据」导入凭据，再回「概览」点一次「签到 + 成长中心」。
+浏览器访问 `http://你的机器IP:18765`。首次打开设密码（至少 6 位），然后到「登录与凭据」点「发起登录」扫码；再回「概览」点一次「签到 + 成长中心」。
 
 三处按自己情况改：
 
@@ -89,7 +90,7 @@ docker run -d --name workbuddy-signin-go -p 18765:8080 \
 
 流程：先构建 amd64 镜像并启动容器做健康检查冒烟测试 → 通过后才登录 GHCR、构建双架构镜像并推送。GHCR 权限用 GitHub 自动提供的 `secrets.GITHUB_TOKEN`，无需额外配置密钥。
 
-> 发布 `v*` 标签时会校验标签与代码里的 `APP_VERSION`（在 `config.go`）一致，避免版本号与镜像内容对不上。当前版本 `1.5.0`，对应标签 `v1.5.0`。
+> 发布 `v*` 标签时会校验标签与代码里的 `APP_VERSION`（在 `config.go`）一致，避免版本号与镜像内容对不上。当前版本 `1.6.0`，对应标签 `v1.6.0`。
 
 首次运行前需在仓库 **Settings → Actions → General → Workflow permissions** 里勾选 **Read and write permissions**，让 `GITHUB_TOKEN` 有推送包的权限（默认可能是只读）。
 
@@ -123,7 +124,7 @@ data/
 ├── logs/                # 按天的 jsonl 日志
 ├── auth/                # 导入的凭据
 ├── accounts/            # 多账号凭据快照与清单
-└── xdg/                 # 预留的 CLI 登录态目录
+└── xdg/                 # 扫码登录写入的 CLI 登录态目录
 ```
 
 备份：`tar czf workbuddy-backup-$(date +%F).tar.gz data/`。迁移时把 `data/` 拷到新机器，compose 照抄即可，密码、凭据、配置全在。
@@ -156,6 +157,9 @@ data/
 | GET | `/api/accounts` | 账号列表 |
 | POST | `/api/accounts/action` | 账号绑定/切换/解绑 |
 | GET | `/api/auth/status` | 凭据状态 |
+| POST | `/api/auth/login/start` | 发起扫码登录，返回二维码 SVG 与授权链接 |
+| GET | `/api/auth/login/poll?id=...` | 轮询扫码结果，成功后自动保存凭据 |
+| POST | `/api/auth/login/cancel` | 取消扫码会话 |
 | POST | `/api/auth/import` | 导入凭据 |
 | DELETE | `/api/auth` | 删除凭据 |
 | GET | `/api/doctor` | 离线自检 |
@@ -168,7 +172,7 @@ data/
 | 项 | Web 版 | Go 版 |
 | --- | --- | --- |
 | 镜像体积 | 300MB+ | ~16MB |
-| 扫码登录 | 容器内驱动 CLI | 不支持，改为凭据导入 |
+| 扫码登录 | 容器内驱动 CodeBuddy CLI（Node + CLI） | 容器内扫码，纯 Go 直连协议，无 Node/CLI |
 | 凭据解密 | 支持加密信封（调桌面端 helper） | 仅明文凭据（加密凭据需重新登录导出明文） |
 | 密码哈希 | werkzeug scrypt/pbkdf2 | 兼容 pbkdf2；scrypt 需重设密码 |
 | 定时/通知/多账号/日志/前端 | — | 完全一致 |

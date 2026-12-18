@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 let CURRENT_TAB = 'dashboard';
 let LOGIN_TIMER = null;
+let AUTH_LOGIN_SID = null;
 let TASK_TIMER = null;
 let REFRESH_TIMER = null;
 let LOG_AUTO = true;
@@ -121,7 +122,7 @@ async function loadState() {
   renderGrowth(d.growth);
   $('about-kv').innerHTML = kvHtml([
     ['脚本', d.signin_exists ? 'signin.py 已加载' : 'signin.py 缺失'],
-    ['登录 CLI', d.cli_exists ? 'CodeBuddy CLI 已安装' : '未安装'],
+    ['登录方式', d.cli_exists ? '容器内扫码登录' : '需导入凭据'],
     ['服务端时间', d.server_time],
     ['通知状态', d.notify_enabled ? '已启用' : '未启用'],
   ]);
@@ -283,7 +284,7 @@ async function renderAuthStatus() {
     ['有效期', a.expires_at ? (a.expires_at + (a.days_left !== null && a.days_left !== undefined ? '（剩 ' + a.days_left + ' 天）' : '')) : '-'],
     ['文件', a.path || '-'],
     ['大小', a.size ? a.size + ' 字节' : '-'],
-    ['CLI', r.data.cli_exists ? '已安装' : '未安装'],
+    ['登录方式', r.data.cli_exists ? '容器内扫码登录' : '需导入凭据'],
   ]);
 }
 
@@ -348,31 +349,38 @@ function metricHtmlFromTask(action, raw) {
   return '';
 }
 
+function renderLoginInfo(d) {
+  if (!d || !d.url) return;
+  $('login-url').textContent = d.url;
+  if (d.qr && !$('qr-wrap').querySelector('svg')) $('qr-wrap').innerHTML = d.qr;
+  $('login-open').onclick = () => window.open(d.url, '_blank');
+  $('login-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(d.url); setHint('login-status', '链接已复制', 'ok'); } catch (e) { setHint('login-status', '复制失败，请手动选中链接', 'err'); }
+  };
+}
+
 async function startAuthLogin() {
   $('login-panel').classList.remove('hidden');
   $('qr-wrap').innerHTML = '';
   $('login-url').textContent = '';
-  setHint('login-status', '正在启动 CodeBuddy CLI 登录流程 ...');
+  setHint('login-status', '正在生成扫码登录二维码 ...');
   const r = await api('/api/auth/login/start', { method: 'POST', body: {} });
   if (r.status !== 200) { setHint('login-status', r.data.error || '启动失败', 'err'); return; }
   const sid = r.data.id;
+  AUTH_LOGIN_SID = sid;
+  setHint('login-status', r.data.message || '等待扫码');
+  renderLoginInfo(r.data);
   if (LOGIN_TIMER) clearInterval(LOGIN_TIMER);
   LOGIN_TIMER = setInterval(async () => {
     const p = await api('/api/auth/login/poll?id=' + sid);
     if (p.status !== 200) return;
     const d = p.data;
     setHint('login-status', d.message || d.status, d.status === 'success' ? 'ok' : (d.status === 'error' ? 'err' : ''));
-    if (d.url) {
-      $('login-url').textContent = d.url;
-      if (d.qr && !$('qr-wrap').querySelector('svg')) $('qr-wrap').innerHTML = d.qr;
-      $('login-open').onclick = () => window.open(d.url, '_blank');
-      $('login-copy').onclick = async () => {
-        try { await navigator.clipboard.writeText(d.url); setHint('login-status', '链接已复制', 'ok'); } catch (e) { setHint('login-status', '复制失败，请手动选中链接', 'err'); }
-      };
-    }
+    renderLoginInfo(d);
     if (['success', 'error', 'expired', 'cancelled'].includes(d.status)) {
       clearInterval(LOGIN_TIMER);
       LOGIN_TIMER = null;
+      AUTH_LOGIN_SID = null;
       if (d.status === 'success') { renderAuthStatus(); loadState(); }
     }
   }, 2000);
@@ -682,6 +690,10 @@ function bindEvents() {
   $('auth-start').onclick = startAuthLogin;
   $('auth-cancel').onclick = async () => {
     if (LOGIN_TIMER) { clearInterval(LOGIN_TIMER); LOGIN_TIMER = null; }
+    if (AUTH_LOGIN_SID) {
+      await api('/api/auth/login/cancel', { method: 'POST', body: { id: AUTH_LOGIN_SID } });
+      AUTH_LOGIN_SID = null;
+    }
     $('login-panel').classList.add('hidden');
   };
   $('auth-doctor').onclick = async () => {

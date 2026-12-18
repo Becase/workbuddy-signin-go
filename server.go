@@ -312,14 +312,13 @@ func (s *appServer) handleState(w http.ResponseWriter, r *http.Request) {
 	if nxt == "" {
 		nxt = "未启用"
 	}
-	_, cliExists := os.Stat("/usr/local/bin/codebuddy")
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"auth": authSummary(), "config_ok": cfg.PasswordHash != "",
 		"schedule": sch, "notify_enabled": asBool(cfg.Notify["enabled"]),
 		"next_schedule": nxt, "runs": st.Runs, "last_run": st.LastRun,
 		"last_result": st.LastResult, "latest": latest,
 		"checkin": latestCheckin(), "growth": latestGrowth(),
-		"server_time": stampStr(), "signin_exists": true, "cli_exists": cliExists == nil,
+		"server_time": stampStr(), "signin_exists": true, "cli_exists": true,
 	})
 }
 
@@ -621,39 +620,44 @@ func (s *appServer) handleAccountsAction(w http.ResponseWriter, r *http.Request)
 
 func (s *appServer) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"auth": authSummary(), "cli_exists": false, "cli_path": "",
+		"auth": authSummary(), "cli_exists": true, "cli_path": "内置扫码登录（无需 CLI）",
 	})
-}
-
-func (s *appServer) handleAuthLoginStart(w http.ResponseWriter, r *http.Request) {
-	// Go 版镜像不含 CodeBuddy CLI，无法在容器内扫码登录。
-	// 用「登录会话」通道把这条提示回给前端的轮询接口。
-	sid := randomHex(6)
-	loginSessionsMu.Lock()
-	loginSessions[sid] = map[string]interface{}{
-		"id": sid, "status": "error", "url": "", "qr": "",
-		"message": "Go 精简镜像不含 CodeBuddy CLI，无法在容器内扫码登录。请在已登录 WorkBuddy / CodeBuddy 的机器上导出凭据（Tencent-Cloud.coding-copilot.info 或 workbuddy-desktop.info），在「登录与凭据」页导入。",
-		"started": float64(time.Now().Unix()),
-	}
-	loginSessionsMu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]interface{}{"id": sid})
 }
 
 var (
 	loginSessionsMu sync.Mutex
-	loginSessions   = map[string]map[string]interface{}{}
+	loginSessions   = map[string]*qrLoginSession{}
 )
+
+func (s *appServer) handleAuthLoginStart(w http.ResponseWriter, r *http.Request) {
+	session, err := startQRLogin()
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	loginSessionsMu.Lock()
+	loginSessions[session.ID] = session
+	loginSessionsMu.Unlock()
+	writeJSON(w, http.StatusOK, session.snapshot(true))
+}
 
 func (s *appServer) handleAuthLoginPoll(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	loginSessionsMu.Lock()
-	st, ok := loginSessions[id]
+	session, ok := loginSessions[id]
 	loginSessionsMu.Unlock()
 	if !ok {
 		writeErr(w, http.StatusNotFound, "登录会话不存在")
 		return
 	}
-	writeJSON(w, http.StatusOK, st)
+	// 只锁当前会话，网络轮询期间不阻塞其他登录会话。
+	session.mu.Lock()
+	if session.Status == "waiting" && time.Since(session.LastPoll) >= qrPollInterval {
+		pollQRLogin(session)
+	}
+	snapshot := session.snapshot(false)
+	session.mu.Unlock()
+	writeJSON(w, http.StatusOK, snapshot)
 }
 
 func (s *appServer) handleAuthLoginCancel(w http.ResponseWriter, r *http.Request) {
@@ -661,6 +665,17 @@ func (s *appServer) handleAuthLoginCancel(w http.ResponseWriter, r *http.Request
 		ID string `json:"id"`
 	}
 	_ = readJSONBody(r, &body)
+	loginSessionsMu.Lock()
+	session, ok := loginSessions[body.ID]
+	loginSessionsMu.Unlock()
+	if ok {
+		session.mu.Lock()
+		if session.Status == "waiting" {
+			session.Status = "cancelled"
+			session.Message = "已取消登录"
+		}
+		session.mu.Unlock()
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
 }
 
