@@ -1,0 +1,120 @@
+name: Publish GHCR image
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghcr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # 发布 tag 必须与代码里的 APP_VERSION 一致，避免版本号与镜像内容对不上。
+      - name: Validate release version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(grep -hoE 'APP_VERSION[[:space:]]*=[[:space:]]*"[^"]+"' *.go | head -1 | cut -d'"' -f2)"
+          expected="v${version}"
+          if [ "${GITHUB_REF_NAME}" != "${expected}" ]; then
+            echo "Release tag ${GITHUB_REF_NAME} must match APP_VERSION ${expected}" >&2
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} matches APP_VERSION ${version}"
+
+      - name: Resolve image name
+        id: image
+        shell: bash
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/workbuddy-signin-go" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # 先用 amd64 构建到本地并启动，验证容器能正常提供健康检查，再推送。
+      - name: Build startup test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: workbuddy-signin-go-smoke:${{ github.sha }}
+          cache-from: type=gha
+
+      - name: Verify container startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="wb-smoke-${GITHUB_SHA:0:8}"
+          docker run -d --name "$name" -p 127.0.0.1::8080 \
+            "workbuddy-signin-go-smoke:${GITHUB_SHA}" >/dev/null
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          port="$(docker port "$name" 8080/tcp | head -1 | awk -F: '{print $NF}')"
+          for i in $(seq 1 40); do
+            if curl -fsS "http://127.0.0.1:${port}/api/health" >/tmp/wb-health.json 2>/dev/null; then
+              grep -q '"ok":true' /tmp/wb-health.json
+              echo "Smoke test passed: $(cat /tmp/wb-health.json)"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "Container did not become healthy" >&2
+          docker logs "$name" >&2 || true
+          exit 1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: metadata
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.image.outputs.name }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{version}}
+            type=sha,prefix=sha-
+          labels: |
+            org.opencontainers.image.title=WorkBuddy Signin Go
+            org.opencontainers.image.description=WorkBuddy 签到控制台 Go 版，镜像约 16MB
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - name: Build, test, and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,28 @@
+# 本地从源码构建镜像并运行。
+# 拉取 GHCR 上自动构建的镜像请使用 docker-compose.yml。
+services:
+  signin-go:
+    build: .
+    image: workbuddy-signin-go:latest
+    container_name: workbuddy-signin-go
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-18765}:8080"
+    volumes:
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      WEB_PORT: "8080"
+      LOG_RETENTION_DAYS: "30"
+      CONSOLE_URL: "${CONSOLE_URL:-}"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

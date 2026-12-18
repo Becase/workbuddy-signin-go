@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+data/
+*.md
+*.log
+*_test.go
+Dockerfile
+docker-compose.yml
+docker-compose-build.yml
+.github

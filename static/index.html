@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Ctext x='32' y='44' font-size='30' font-family='sans-serif' fill='%235eead4' text-anchor='middle'%3EWB%3C/text%3E%3C/svg%3E">
+    <title>WorkBuddy 签到控制台</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div id="layer-setup" class="layer hidden">
+  <div class="auth-card">
+    <div class="brand-mark">WB</div>
+    <h1>首次设置访问密码</h1>
+    <p class="muted">这个控制台开在局域网内，所有操作都需要密码。密码只保存在 NAS 的数据目录，不会上传到任何地方。</p>
+    <label>访问密码<input type="password" id="setup-pass" placeholder="至少 6 位" autocomplete="new-password"></label>
+    <label>再输一次<input type="password" id="setup-pass2" placeholder="确认密码" autocomplete="new-password"></label>
+    <button class="btn primary wide" id="setup-btn">设置并进入</button>
+    <div class="hint" id="setup-msg"></div>
+  </div>
+</div>
+
+<div id="layer-login" class="layer hidden">
+  <div class="auth-card">
+    <div class="brand-mark">WB</div>
+    <h1>WorkBuddy 签到控制台</h1>
+    <p class="muted">请输入访问密码</p>
+    <label>访问密码<input type="password" id="login-pass" placeholder="密码" autocomplete="current-password"></label>
+    <button class="btn primary wide" id="login-btn">进入控制台</button>
+    <div class="hint" id="login-msg"></div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark small">WB</div>
+      <div>
+        <div class="brand-title">签到控制台</div>
+        <div class="brand-sub">WorkBuddy on NAS</div>
+      </div>
+    </div>
+    <nav id="nav">
+      <button class="nav-item active" data-tab="dashboard"><span class="ico">▦</span>仪表盘</button>
+      <button class="nav-item" data-tab="auth"><span class="ico">⌘</span>登录与凭据</button>
+      <button class="nav-item" data-tab="run"><span class="ico">▶</span>立即执行</button>
+      <button class="nav-item" data-tab="accounts"><span class="ico">♙</span>多账号</button>
+      <button class="nav-item" data-tab="logs"><span class="ico">≡</span>运行日志</button>
+      <button class="nav-item" data-tab="schedule"><span class="ico">◷</span>定时任务</button>
+      <button class="nav-item" data-tab="notify"><span class="ico">✉</span>通知</button>
+      <button class="nav-item" data-tab="settings"><span class="ico">⚙</span>设置</button>
+    </nav>
+    <div class="side-foot">
+      <div class="dot-row"><span class="dot" id="health-dot"></span><span id="health-text">连接中</span></div>
+      <button class="btn ghost wide" id="logout-btn">退出登录</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h2 id="page-title">仪表盘</h2>
+        <div class="muted small" id="page-sub">容器运行状态与最近结果</div>
+      </div>
+      <div class="top-meta">
+        <span class="pill" id="pill-auth">凭据检测中</span>
+        <span class="muted small" id="server-time"></span>
+      </div>
+    </header>
+
+    <section class="page" id="page-dashboard">
+      <div class="grid-4">
+        <div class="card stat"><div class="stat-label">登录凭据</div><div class="stat-value" id="s-auth">-</div><div class="stat-foot" id="s-auth-foot">-</div></div>
+        <div class="card stat"><div class="stat-label">今日状态</div><div class="stat-value" id="s-today">-</div><div class="stat-foot" id="s-today-foot">-</div></div>
+        <div class="card stat"><div class="stat-label">下次执行</div><div class="stat-value" id="s-next">-</div><div class="stat-foot" id="s-next-foot">容器内调度线程</div></div>
+        <div class="card stat"><div class="stat-label">累计运行</div><div class="stat-value" id="s-runs">0</div><div class="stat-foot" id="s-runs-foot">次</div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>最近一次结果</h3><button class="btn ghost small" id="dash-refresh">刷新</button></div>
+        <div class="report-box" id="dash-report">暂无运行记录</div>
+        <div class="muted small" id="dash-time"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h3>成长中心动态</h3>
+          <span class="muted small" id="growth-time"></span>
+        </div>
+        <div class="metric-row" id="growth-metrics"></div>
+        <ul class="plain-list" id="growth-lines"></ul>
+        <div class="sub-head" id="growth-task-head">待完成活动</div>
+        <ul class="plain-list" id="growth-tasks"></ul>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>快捷操作</h3></div>
+        <div class="btn-row">
+          <button class="btn primary" data-quick="auto">立即签到 + 成长中心</button>
+          <button class="btn" data-quick="growth">仅成长中心</button>
+          <button class="btn" data-quick="status">查询状态</button>
+          <button class="btn" data-quick="doctor">离线自检</button>
+        </div>
+        <div class="hint" id="dash-hint"></div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-auth">
+      <div class="card">
+        <div class="card-head"><h3>当前登录态</h3><button class="btn ghost small" id="auth-refresh">刷新</button></div>
+        <div class="kv" id="auth-kv"></div>
+        <div class="btn-row">
+          <button class="btn primary" id="auth-start">发起登录</button>
+          <button class="btn" id="auth-doctor">离线自检</button>
+          <button class="btn danger" id="auth-clear">清除凭据</button>
+        </div>
+      </div>
+      <div class="card hidden" id="login-panel">
+        <div class="card-head"><h3>CodeBuddy CLI 授权登录</h3><button class="btn ghost small" id="auth-cancel">取消</button></div>
+        <div class="hint" id="login-status">正在启动</div>
+        <div class="qr-wrap" id="qr-wrap"></div>
+        <div class="url-box" id="login-url"></div>
+        <div class="btn-row"><button class="btn primary" id="login-open">打开授权链接</button><button class="btn" id="login-copy">复制链接</button></div>
+        <p class="muted small">在浏览器或手机里完成登录后，本页会自动检测凭据并提示成功。授权链接有时效，过期请重新发起。</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>导入凭据文件</h3></div>
+        <p class="muted small">如果已经在别的机器登录过 CodeBuddy CLI，可以把 .info 文件内容粘贴进来，或者选择文件上传。凭据只写入容器数据卷。</p>
+        <textarea id="auth-import-text" rows="5" placeholder='粘贴 .info 文件的 JSON 内容'></textarea>
+        <div class="btn-row">
+          <input type="file" id="auth-file" accept=".info,.json,application/json">
+          <button class="btn primary" id="auth-import-btn">导入</button>
+        </div>
+        <div class="hint" id="auth-import-msg"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>离线自检输出</h3></div>
+        <pre class="code-box" id="doctor-out">尚未运行</pre>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-run">
+      <div class="card">
+        <div class="card-head"><h3>命令面板</h3></div>
+        <p class="muted small">九项功能一键执行，同一时间只允许一个任务运行。</p>
+        <div class="field-row">
+          <label>指定账号（可留空）<input id="run-account" placeholder="留空表示按账号清单轮转"></label>
+        </div>
+        <div class="action-grid" id="action-grid"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>执行输出</h3><span class="muted small" id="run-status"></span></div>
+        <div class="run-summary" id="run-summary">选择一条命令开始</div>
+        <ul class="plain-list" id="run-lines"></ul>
+        <div class="metric-row" id="run-metrics"></div>
+        <details class="raw-details">
+          <summary>原始数据（排查用）</summary>
+          <pre class="code-box" id="run-output"></pre>
+        </details>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-accounts">
+      <div class="card">
+        <div class="card-head"><h3>已绑定账号</h3><button class="btn ghost small" id="acc-refresh">刷新</button></div>
+        <div class="report-box" id="acc-output">尚未查询</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>账号操作</h3></div>
+        <div class="field-row">
+          <label>账号名<input id="acc-name" placeholder="例如 work / home"></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" data-acc="bind">绑定当前登录态</button>
+          <button class="btn" data-acc="use">设为当前账号</button>
+          <button class="btn danger" data-acc="unbind">解绑</button>
+        </div>
+        <div class="hint" id="acc-msg"></div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-logs">
+      <div class="card">
+        <div class="card-head">
+          <h3>运行日志</h3>
+          <div class="btn-row tight">
+            <select id="log-date"></select>
+            <input id="log-keyword" placeholder="筛选关键词">
+            <button class="btn ghost small" id="log-refresh">刷新</button>
+            <button class="btn ghost small" id="log-download">下载</button>
+            <button class="btn ghost small" id="log-auto">自动刷新：开</button>
+            <button class="btn danger small" id="log-clear">清空当日</button>
+          </div>
+        </div>
+        <div class="log-list" id="log-list"></div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-schedule">
+      <div class="card">
+        <div class="card-head"><h3>容器内定时调度</h3></div>
+        <p class="muted small">对齐 88lin 模式 B：每日定时签到 + 间隔轮询补签与成长中心。配置保存在数据卷，容器重启后继续生效。</p>
+        <div class="form-grid">
+          <label class="switch-row"><input type="checkbox" id="sch-daily"> 启用每日签到</label>
+          <label>每日执行时间<input type="time" id="sch-time"></label>
+          <label class="switch-row"><input type="checkbox" id="sch-poll"> 启用轮询补签</label>
+          <label>轮询间隔（小时）<input type="number" id="sch-interval" min="1" max="24"></label>
+        </div>
+        <div class="btn-row"><button class="btn primary" id="sch-save">保存定时配置</button></div>
+        <div class="hint" id="sch-msg"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>调度状态</h3></div>
+        <div class="kv" id="sch-state"></div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-notify">
+      <div class="card">
+        <div class="card-head"><h3>推送总开关</h3><span class="muted small" id="notify-summary"></span></div>
+        <div class="form-grid">
+          <label class="switch-row"><input type="checkbox" id="notify-enabled"> 启用多渠道通知</label>
+          <label class="switch-row"><input type="checkbox" id="notify-poll"> 轮询补签也推送（不开就只在每日签到和有异常时推）</label>
+          <label class="switch-row"><input type="checkbox" id="notify-manual"> 手动点按钮执行也推送</label>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="notify-save">保存全部配置</button>
+          <button class="btn" id="notify-test">测试已启用通道</button>
+        </div>
+        <div class="hint" id="notify-msg"></div>
+      </div>
+      <div class="channel-grid" id="notify-grid"></div>
+      <div class="card">
+        <div class="card-head"><h3>推送内容与规则</h3></div>
+        <ul class="bullets">
+          <li>内容包含：今日结果、详情一句话、积分余额、能量、连签天数、待完成活动</li>
+          <li>轮询默认不推，避免一天好几条；有异常（未登录、凭据过期、超时、网络错误）一定推</li>
+          <li>异常推送的标题会变成「WorkBuddy 签到异常」，同一个问题 12 小时内只提醒一次，恢复后自动解除</li>
+          <li>每日定时那次无论成功失败都会推一条日报，不受上面的抑制影响</li>
+          <li>同一轮只发一条，多个通道并行发送，互不影响</li>
+          <li>密钥只存 NAS 数据卷，页面只显示尾号，不回传明文</li>
+        </ul>
+        <div class="muted small" id="notify-last"></div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-settings">
+      <div class="card">
+        <div class="card-head"><h3>运行环境变量</h3></div>
+        <p class="muted small">对应 88lin 原脚本的全部可配置项。留空表示使用脚本默认值。</p>
+        <div class="form-grid" id="env-grid"></div>
+        <div class="btn-row"><button class="btn primary" id="env-save">保存设置</button></div>
+        <div class="hint" id="env-msg"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>修改访问密码</h3></div>
+        <div class="form-grid">
+          <label>原密码<input type="password" id="pw-old"></label>
+          <label>新密码<input type="password" id="pw-new" placeholder="至少 6 位"></label>
+        </div>
+        <div class="btn-row"><button class="btn primary" id="pw-save">修改密码</button></div>
+        <div class="hint" id="pw-msg"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>关于</h3></div>
+        <div class="kv" id="about-kv"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+services:
+  signin-go:
+    # 默认使用 GitHub Actions 自动构建并推送到 GHCR 的镜像。
+    # 想本地从源码构建，请改用 docker-compose-build.yml。
+    image: ghcr.io/becase/workbuddy-signin-go:latest
+    container_name: workbuddy-signin-go
+    restart: unless-stopped
+    ports:
+      # 左边是宿主机端口，冲突就改 .env 里的 WEB_PORT
+      - "${WEB_PORT:-18765}:8080"
+    volumes:
+      # 凭据、配置、日志、账号全部落在这里，换镜像不会丢
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      WEB_PORT: "8080"
+      LOG_RETENTION_DAYS: "30"
+      CONSOLE_URL: "${CONSOLE_URL:-}"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
