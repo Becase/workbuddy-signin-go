@@ -1,0 +1,26 @@
+#!/bin/sh
+# 每次提交自动把 APP_VERSION 的修订号加一（例如 1.7.0 -> 1.7.1）。
+# 如果这次提交已经手动改过 APP_VERSION，就不再重复加。
+# 启用方式（每个克隆执行一次）：git config core.hooksPath .githooks
+set -eu
+
+[ -n "$(git diff --cached --name-only)" ] || exit 0
+
+current=$(sed -n 's/^const APP_VERSION = "\(.*\)"$/\1/p' config.go | head -n 1)
+[ -n "$current" ] || exit 0
+
+if git diff --cached -- config.go | grep -q '^[+-]const APP_VERSION'; then
+  exit 0
+fi
+
+major=$(echo "$current" | cut -d. -f1)
+minor=$(echo "$current" | cut -d. -f2)
+patch=$(echo "$current" | cut -d. -f3)
+case "$major$minor$patch" in
+  *[!0-9]*) exit 0 ;;
+esac
+
+next="$major.$minor.$((patch + 1))"
+sed -i "s/^const APP_VERSION = \"$current\"$/const APP_VERSION = \"$next\"/" config.go
+git add config.go
+echo "版本号自动升位：$current -> $next"
