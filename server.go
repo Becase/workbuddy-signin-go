@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"embed"
 	"encoding/json"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -305,16 +304,7 @@ func (s *appServer) handleState(w http.ResponseWriter, r *http.Request) {
 	if latest == nil {
 		latest = map[string]interface{}{}
 	}
-	nxt := ""
-	if sch.DailyEnabled {
-		nxt = "每日 " + sch.DailyTime
-	}
-	if sch.PollEnabled {
-		nxt += fmt.Sprintf(" + 每 %d 小时轮询", sch.PollIntervalHours)
-	}
-	if nxt == "" {
-		nxt = "未启用"
-	}
+	nxt := nextScheduleText(sch, st, localNow())
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"auth": authSummary(), "config_ok": cfg.PasswordHash != "",
 		"schedule": sch, "notify_enabled": asBool(cfg.Notify["enabled"]),

@@ -87,6 +87,8 @@ input[type=number] { max-width: 160px; }
 .table-scroll { overflow-x: auto; }
 .row-actions { white-space: normal !important; }
 .row-actions .btn { margin: 2px 3px 2px 0; }
+.row-actions .row-more { width: auto; min-width: 82px; margin: 2px 3px 2px 0; padding: 5px 8px;
+  font-size: 12px; background: transparent; vertical-align: middle; }
 .account-results { display: flex; flex-direction: column; gap: 8px; }
 .account-result { background: #0f1721; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
 .account-result-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
@@ -143,7 +145,8 @@ input[type=number] { max-width: 160px; }
 .qr-wrap svg { background: #fff; padding: 10px; border-radius: 10px; max-width: 260px; height: auto; }
 .url-box { background: #0f1721; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
   font-size: 11px; word-break: break-all; font-family: ui-monospace, Menlo, monospace; color: #9fc6ff; }
-.log-list { max-height: 620px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+/* 日志随页面整体滚动，避免出现「浏览器 + 内部控件」两条滚动条 */
+.log-list { display: flex; flex-direction: column; gap: 8px; }
 .log-item { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: #111a25; }
 .log-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; }
 .tag { padding: 1px 8px; border-radius: 12px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); }

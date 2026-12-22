@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 func TestDig(t *testing.T) {
@@ -118,6 +119,34 @@ func TestParseHHMM(t *testing.T) {
 	}
 	if _, _, ok := parseHHMM("25:00"); ok {
 		t.Fatal("非法时间应解析失败")
+	}
+}
+
+func TestNextScheduleText(t *testing.T) {
+	cst := time.FixedZone("CST", 8*3600)
+	now := time.Date(2026, 12, 22, 8, 0, 0, 0, cst)
+
+	if got := nextScheduleText(ScheduleConfig{}, &AppState{}, now); got != "未启用" {
+		t.Fatalf("全部停用时期望「未启用」，得到 %s", got)
+	}
+
+	daily := ScheduleConfig{DailyEnabled: true, DailyTime: "09:30"}
+	if got := nextScheduleText(daily, &AppState{}, now); got != "12-22 09:30 每日签到" {
+		t.Fatalf("今天的每日签到未到点，期望 12-22 09:30，得到 %s", got)
+	}
+	done := &AppState{LastDaily: "2026-12-22"}
+	if got := nextScheduleText(daily, done, now); got != "12-23 09:30 每日签到" {
+		t.Fatalf("今天已签到应顺延到明天，得到 %s", got)
+	}
+
+	both := ScheduleConfig{DailyEnabled: true, DailyTime: "00:05", PollEnabled: true, PollIntervalHours: 4}
+	pending := &AppState{LastPoll: float64(now.Add(-time.Hour).Unix())}
+	if got := nextScheduleText(both, pending, now); got != "12-22 11:00 轮询补签" {
+		t.Fatalf("下次应为轮询补签 11:00，得到 %s", got)
+	}
+	due := &AppState{LastPoll: float64(now.Add(-5 * time.Hour).Unix())}
+	if got := nextScheduleText(both, due, now); got != "12-22 08:00 轮询补签" {
+		t.Fatalf("轮询已到点应显示当前时间，得到 %s", got)
 	}
 }
 

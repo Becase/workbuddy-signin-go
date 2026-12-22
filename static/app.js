@@ -335,11 +335,14 @@ function credListHtml(rows) {
       '<td class="wrap">' + esc(result) + (a.last_report ? '<br><span class="muted small">' + esc(a.last_report) + '</span>' : '') + '</td>' +
       '<td class="row-actions">' +
         '<button class="btn ghost small" data-acc-action="relogin" data-name="' + esc(a.name) + '">重新登录</button>' +
-        '<button class="btn ghost small" data-acc-action="import" data-name="' + esc(a.name) + '">导入凭据</button>' +
-        '<button class="btn ghost small" data-acc-action="check" data-name="' + esc(a.name) + '">自检</button>' +
         '<button class="btn ghost small" data-acc-action="pause" data-name="' + esc(a.name) + '">' + action + '</button>' +
-        '<button class="btn ghost small" data-acc-action="rename" data-name="' + esc(a.name) + '">重命名</button>' +
         '<button class="btn danger small" data-acc-action="delete" data-name="' + esc(a.name) + '">清除</button>' +
+        '<select class="row-more" data-acc-more="' + esc(a.name) + '" aria-label="其他操作">' +
+          '<option value="">其他 ▾</option>' +
+          '<option value="import">导入凭据</option>' +
+          '<option value="check">自检</option>' +
+          '<option value="rename">重命名</option>' +
+        '</select>' +
       '</td></tr>';
   }).join('');
   return '<div class="table-scroll"><table class="cred-table"><thead><tr><th>名称</th><th>UID</th><th>有效期</th><th>状态</th><th>最近结果</th><th>操作</th></tr></thead><tbody>' + body + '</tbody></table></div>';
@@ -374,6 +377,11 @@ async function renderAuthStatus() {
   $('auth-summary').textContent = a.count ? (a.names + (a.paused ? '（暂停 ' + a.paused + '）' : '')) : '还没有账号';
   fillAccountSelects();
   document.querySelectorAll('[data-acc-action]').forEach((b) => b.addEventListener('click', () => accountActionClick(b.dataset.accAction, b.dataset.name)));
+  document.querySelectorAll('[data-acc-more]').forEach((sel) => sel.addEventListener('change', () => {
+    const op = sel.value;
+    if (op) accountActionClick(op, sel.dataset.accMore);
+    sel.value = '';
+  }));
 }
 
 function openImport(name) {
@@ -514,6 +522,8 @@ function renderLoginInfo(d) {
 
 async function startAuthLogin(target) {
   $('login-panel').classList.remove('hidden');
+  $('login-working').classList.remove('hidden');
+  $('auth-cancel').classList.remove('hidden');
   $('qr-wrap').innerHTML = '';
   $('login-url').textContent = '';
   $('login-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -531,13 +541,17 @@ async function startAuthLogin(target) {
     if (p.status !== 200) return;
     const d = p.data;
     setHint('login-status', d.message || d.status, d.status === 'success' ? 'ok' : (d.status === 'error' ? 'err' : ''));
-    renderLoginInfo(d);
     if (['success', 'error', 'expired', 'cancelled'].includes(d.status)) {
       clearInterval(LOGIN_TIMER);
       LOGIN_TIMER = null;
       AUTH_LOGIN_SID = null;
+      // 登录已结束：只保留结果提示，收起二维码、授权链接与按钮区。
+      $('login-working').classList.add('hidden');
+      $('auth-cancel').classList.add('hidden');
       if (d.status === 'success') { renderAuthStatus(); loadState(); }
+      return;
     }
+    renderLoginInfo(d);
   }, 2000);
 }
 
@@ -824,6 +838,8 @@ function bindEvents() {
     }
     $('qr-wrap').innerHTML = '';
     $('login-url').textContent = '';
+    $('login-working').classList.add('hidden');
+    $('auth-cancel').classList.add('hidden');
     setHint('login-status', '已取消，可以重新发起登录');
   };
   $('auth-doctor').onclick = async () => {

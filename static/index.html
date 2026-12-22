@@ -128,10 +128,13 @@
         <div class="card-head"><h3>扫码授权登录</h3><button class="btn ghost small" id="auth-cancel">取消</button></div>
         <p class="muted small">新账号直接扫码即可；凭据快到期时，点列表里对应账号的「重新登录」，扫完后覆盖原凭据，不会新增重复账号。</p>
         <div class="hint" id="login-status">尚未发起登录</div>
-        <div class="qr-wrap" id="qr-wrap"></div>
-        <div class="url-box" id="login-url"></div>
-        <div class="btn-row"><button class="btn primary" id="auth-start">发起登录（新账号）</button><button class="btn" id="login-open">打开授权链接</button><button class="btn" id="login-copy">复制链接</button></div>
-        <p class="muted small">在浏览器或手机里完成登录后，本页会自动检测并保存。授权链接 5 分钟有效，过期请重新发起。</p>
+        <div id="login-working">
+          <div class="qr-wrap" id="qr-wrap"></div>
+          <div class="url-box" id="login-url"></div>
+          <div class="btn-row"><button class="btn" id="login-open">打开授权链接</button><button class="btn" id="login-copy">复制链接</button></div>
+          <p class="muted small">在浏览器或手机里完成登录后，本页会自动检测并保存。授权链接 5 分钟有效，过期请重新发起。</p>
+        </div>
+        <div class="btn-row"><button class="btn primary" id="auth-start">发起登录（新账号）</button></div>
       </div>
       <div class="card">
         <div class="card-head"><h3>导入凭据文件</h3></div>
