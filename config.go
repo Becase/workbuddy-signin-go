@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const APP_VERSION = "1.6.0"
+const APP_VERSION = "1.6.1"
 
 var (
 	DATA_DIR           = envDefault("DATA_DIR", "/app/data")

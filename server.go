@@ -173,11 +173,9 @@ func (s *appServer) routes() http.Handler {
 	mux.HandleFunc("/api/doctor", auth(s.handleDoctor))
 	mux.HandleFunc("/api/capabilities", auth(s.handleCapabilities))
 
-	// 统一 no-store
+	// 统一禁用缓存：避免浏览器继续使用旧版 app.js / index.html
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			w.Header().Set("Cache-Control", "no-store")
-		}
+		w.Header().Set("Cache-Control", "no-store")
 		mux.ServeHTTP(w, r)
 	})
 }

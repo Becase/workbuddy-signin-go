@@ -100,7 +100,7 @@ docker run -d --name workbuddy-signin-go -p 18765:8080 \
 
 流程：先构建 amd64 镜像并启动容器做健康检查冒烟测试 → 通过后才登录 GHCR、构建双架构镜像并推送。GHCR 权限用 GitHub 自动提供的 `secrets.GITHUB_TOKEN`，无需额外配置密钥。
 
-> 发布 `v*` 标签时会校验标签与代码里的 `APP_VERSION`（在 `config.go`）一致，避免版本号与镜像内容对不上。当前版本 `1.6.0`，对应标签 `v1.6.0`。
+> 发布 `v*` 标签时会校验标签与代码里的 `APP_VERSION`（在 `config.go`）一致，避免版本号与镜像内容对不上。当前版本 `1.6.1`，对应标签 `v1.6.1`。
 
 首次运行前需在仓库 **Settings → Actions → General → Workflow permissions** 里勾选 **Read and write permissions**，让 `GITHUB_TOKEN` 有推送包的权限（默认可能是只读）。
 
