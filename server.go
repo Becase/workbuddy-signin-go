@@ -727,6 +727,7 @@ func (s *appServer) handleAuthLoginCancel(w http.ResponseWriter, r *http.Request
 func (s *appServer) handleAuthImport(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Content string `json:"content"`
+		Target  string `json:"target"`
 	}
 	if readJSONBody(r, &body) != nil {
 		writeErr(w, http.StatusBadRequest, "invalid_json")
@@ -759,7 +760,7 @@ func (s *appServer) handleAuthImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, _ := json.MarshalIndent(parsed, "", "  ")
-	result, err := upsertCredential(append(data, '\n'), "")
+	result, err := upsertCredential(append(data, '\n'), body.Target)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return

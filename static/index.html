@@ -32,6 +32,21 @@
   </div>
 </div>
 
+<div id="layer-import" class="layer hidden">
+  <div class="auth-card import-card">
+    <div class="brand-mark small">WB</div>
+    <h3>为「<span id="import-target-name"></span>」导入凭据</h3>
+    <p class="muted small">粘贴从本地客户端导出的明文 .info 内容，或选择文件。导入成功后覆盖这个账号的凭据；如果这份凭据属于另一个 uid，会作为新账号加入，不会覆盖原账号。</p>
+    <label>凭据内容<textarea id="import-text" rows="8" placeholder='粘贴 .info 文件的 JSON 内容'></textarea></label>
+    <input type="file" id="import-file" accept=".info,.json,application/json">
+    <div class="btn-row">
+      <button class="btn primary" id="import-confirm">导入并覆盖</button>
+      <button class="btn" id="import-cancel">取消</button>
+    </div>
+    <div class="hint" id="import-msg"></div>
+  </div>
+</div>
+
 <div id="app" class="hidden">
   <aside class="sidebar">
     <div class="brand">

@@ -5,6 +5,7 @@ let AUTH_LOGIN_SID = null;
 let TASK_TIMER = null;
 let REFRESH_TIMER = null;
 let LOG_AUTO = true;
+let IMPORT_TARGET = '';
 let CAPS = [];
 let ENV_KEYS = [];
 
@@ -49,6 +50,7 @@ function showLayer(which) {
 
 function showLogin() {
   stopRefresh();
+  if ($('layer-import')) $('layer-import').classList.add('hidden');
   showLayer('login');
   $('login-pass').value = '';
   setHint('login-msg', '');
@@ -333,6 +335,7 @@ function credListHtml(rows) {
       '<td class="wrap">' + esc(result) + (a.last_report ? '<br><span class="muted small">' + esc(a.last_report) + '</span>' : '') + '</td>' +
       '<td class="row-actions">' +
         '<button class="btn ghost small" data-acc-action="relogin" data-name="' + esc(a.name) + '">重新登录</button>' +
+        '<button class="btn ghost small" data-acc-action="import" data-name="' + esc(a.name) + '">导入凭据</button>' +
         '<button class="btn ghost small" data-acc-action="check" data-name="' + esc(a.name) + '">自检</button>' +
         '<button class="btn ghost small" data-acc-action="pause" data-name="' + esc(a.name) + '">' + action + '</button>' +
         '<button class="btn ghost small" data-acc-action="rename" data-name="' + esc(a.name) + '">重命名</button>' +
@@ -373,9 +376,47 @@ async function renderAuthStatus() {
   document.querySelectorAll('[data-acc-action]').forEach((b) => b.addEventListener('click', () => accountActionClick(b.dataset.accAction, b.dataset.name)));
 }
 
+function openImport(name) {
+  IMPORT_TARGET = name;
+  $('import-target-name').textContent = name;
+  $('import-text').value = '';
+  $('import-file').value = '';
+  setHint('import-msg', '');
+  $('layer-import').classList.remove('hidden');
+}
+
+function closeImport() {
+  $('layer-import').classList.add('hidden');
+  IMPORT_TARGET = '';
+}
+
+async function confirmImport() {
+  const content = $('import-text').value.trim();
+  if (!content) {
+    setHint('import-msg', '请先粘贴凭据内容或选择文件', 'err');
+    return;
+  }
+  setHint('import-msg', '正在导入 ...');
+  const r = await api('/api/auth/import', { method: 'POST', body: { content, target: IMPORT_TARGET } });
+  if (r.status !== 200) {
+    setHint('import-msg', r.data.error || '导入失败', 'err');
+    return;
+  }
+  setHint('import-msg', r.data.report || '导入成功', 'ok');
+  const report = r.data.report || '导入成功';
+  closeImport();
+  setHint('login-status', report, 'ok');
+  renderAuthStatus();
+  loadState();
+}
+
 async function accountActionClick(op, name) {
   if (op === 'relogin') {
     startAuthLogin(name);
+    return;
+  }
+  if (op === 'import') {
+    openImport(name);
     return;
   }
   let value = '';
@@ -766,6 +807,15 @@ function bindEvents() {
 
   $('auth-refresh').onclick = renderAuthStatus;
   $('auth-start').onclick = () => startAuthLogin('');
+  $('import-confirm').onclick = confirmImport;
+  $('import-cancel').onclick = closeImport;
+  $('import-file').onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => { $('import-text').value = reader.result || ''; };
+    reader.readAsText(f);
+  };
   $('auth-cancel').onclick = async () => {
     if (LOGIN_TIMER) { clearInterval(LOGIN_TIMER); LOGIN_TIMER = null; }
     if (AUTH_LOGIN_SID) {

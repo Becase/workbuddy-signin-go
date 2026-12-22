@@ -25,7 +25,7 @@ Go 版做了三件事：
 ## 功能
 
 - 容器内扫码登录：纯 Go 生成二维码，轮询授权结果，自动落盘明文凭据
-- 凭据导入：仍支持粘贴 / 上传 `.info` 文件
+- 凭据导入：支持粘贴 / 上传 `.info` 文件；列表里可为单个账号「导入凭据」覆盖其凭据
 - 每日签到：签到、礼物、补登、连登兑换、抽奖、Buddy 一轮做完
 - 成长中心：能量、连签天数、积分余额、待完成任务
 - 定时调度：每天固定时间跑一次，另按间隔轮询补签
@@ -52,6 +52,18 @@ Web 版的前端页面（HTML/CSS/JS）原样复用，浏览器体验完全一�
 执行方式：每次签到、成长中心或状态查询，都会把**全部未暂停的账号一批同时执行**，结果按账号逐条汇总；在「立即执行」页选某个账号则只跑那一个（手动执行会忽略暂停状态）。仪表盘「最近一次结果」按账号逐条显示，暂停账号显示暂停前的结果。运行日志支持按账号筛选。
 
 启动时会自动把旧版留在数据目录里的散落凭据收编进账号清单，并按 uid 去重；收编后原文件会删除，凭据只保留账号自己的副本。
+
+每行还有一个「导入凭据」：粘贴或选择本地客户端导出的明文 `.info` 内容，直接覆盖该账号的凭据，不用重新扫码。若导入的凭据属于另一个 uid，会作为新账号加入，不会覆盖原账号。
+
+### 从本地客户端导入凭据
+
+本地客户端的登录凭据在这些位置（以实际客户端版本为准）：
+
+- Windows 桌面端：`%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\workbuddy-desktop.info`，AI 版为 `workbuddy-desktop-ai.info`
+- macOS 桌面端：`~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info`
+- Linux / CodeBuddy CLI：`~/.local/share/CodeBuddyExtension/Data/Public/auth/Tencent-Cloud.coding-copilot.info`
+
+桌面端写出的通常是**加密信封**（`$wbEncrypted`），容器里解不开，直接粘贴会报「不支持加密凭据格式」；需要先在客户端侧导出明文，再用 CLI 那份明文凭据导入。本地客户端会自己刷新 token 并覆盖自己的文件，但导入到容器的是**一次性快照**，不会跟着本地客户端自动续期；过期后用「重新登录」或「导入凭据」更新即可。
 
 ## 部署
 
@@ -186,7 +198,7 @@ data/
 | POST | `/api/auth/login/start` | 发起扫码登录，可传 `target` 指定重新登录的账号 |
 | GET | `/api/auth/login/poll?id=...` | 轮询扫码结果，成功后按 uid 更新或加入账号 |
 | POST | `/api/auth/login/cancel` | 取消扫码会话 |
-| POST | `/api/auth/import` | 导入凭据，直接加入账号清单 |
+| POST | `/api/auth/import` | 导入凭据；可传 `target` 指定覆盖的账号，按 uid 更新或新建 |
 | DELETE | `/api/auth?name=...` | 删除指定账号；不带 `name` 清空全部账号 |
 | GET | `/api/doctor` | 离线自检 |
 | GET | `/api/capabilities` | 命令列表 |

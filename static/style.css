@@ -28,6 +28,8 @@ h3 { font-size: 15px; margin: 0; font-weight: 600; }
   background: radial-gradient(circle at 30% 10%, #17263a 0%, var(--bg) 55%); }
 .auth-card { width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--line);
   border-radius: 16px; padding: 32px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.import-card { max-width: 640px; }
+.import-card textarea { min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 .brand-mark { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center;
   justify-content: center; font-weight: 700; letter-spacing: .5px; color: #06121f;
   background: linear-gradient(135deg, var(--accent2), var(--accent)); }
