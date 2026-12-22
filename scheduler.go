@@ -24,8 +24,7 @@ func schedulerWorker() {
 				lastCleanup = today
 			}
 
-			path, _ := findAuthFile()
-			if path == "" {
+			if !hasRunnableAccounts() {
 				time.Sleep(20 * time.Second)
 				return
 			}

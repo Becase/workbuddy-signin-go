@@ -45,7 +45,6 @@
       <button class="nav-item active" data-tab="dashboard"><span class="ico">▦</span>仪表盘</button>
       <button class="nav-item" data-tab="auth"><span class="ico">⌘</span>登录与凭据</button>
       <button class="nav-item" data-tab="run"><span class="ico">▶</span>立即执行</button>
-      <button class="nav-item" data-tab="accounts"><span class="ico">♙</span>多账号</button>
       <button class="nav-item" data-tab="logs"><span class="ico">≡</span>运行日志</button>
       <button class="nav-item" data-tab="schedule"><span class="ico">◷</span>定时任务</button>
       <button class="nav-item" data-tab="notify"><span class="ico">✉</span>通知</button>
@@ -78,7 +77,8 @@
       </div>
       <div class="card">
         <div class="card-head"><h3>最近一次结果</h3><button class="btn ghost small" id="dash-refresh">刷新</button></div>
-        <div class="report-box" id="dash-report">暂无运行记录</div>
+        <div id="dash-accounts" class="account-results"></div>
+        <div class="report-box hidden" id="dash-report">暂无运行记录</div>
         <div class="muted small" id="dash-time"></div>
       </div>
       <div class="card">
@@ -105,29 +105,22 @@
 
     <section class="page hidden" id="page-auth">
       <div class="card">
-        <div class="card-head"><h3>全部账号与凭据</h3><button class="btn ghost small" id="auth-refresh">刷新</button></div>
+        <div class="card-head"><h3>全部账号与凭据</h3><div class="btn-row tight"><span class="muted small" id="auth-summary"></span><button class="btn ghost small" id="auth-refresh">刷新</button></div></div>
+        <p class="muted small">扫码或导入的凭据会自动成为账号，默认参与签到。想暂停某个账号，用列表里的「暂停」；它的历史结果会保留。</p>
         <div id="cred-list"></div>
       </div>
-      <div class="card">
-        <div class="card-head"><h3>当前登录态</h3></div>
-        <div class="kv" id="auth-kv"></div>
-        <div class="btn-row">
-          <button class="btn primary" id="auth-start">发起登录</button>
-          <button class="btn" id="auth-doctor">离线自检</button>
-          <button class="btn danger" id="auth-clear">清除凭据</button>
-        </div>
-      </div>
-      <div class="card hidden" id="login-panel">
+      <div class="card" id="login-panel">
         <div class="card-head"><h3>扫码授权登录</h3><button class="btn ghost small" id="auth-cancel">取消</button></div>
-        <div class="hint" id="login-status">正在启动</div>
+        <p class="muted small">新账号直接扫码即可；凭据快到期时，点列表里对应账号的「重新登录」，扫完后覆盖原凭据，不会新增重复账号。</p>
+        <div class="hint" id="login-status">尚未发起登录</div>
         <div class="qr-wrap" id="qr-wrap"></div>
         <div class="url-box" id="login-url"></div>
-        <div class="btn-row"><button class="btn primary" id="login-open">打开授权链接</button><button class="btn" id="login-copy">复制链接</button></div>
-        <p class="muted small">在浏览器或手机里完成登录后，本页会自动检测凭据并提示成功。授权链接有时效，过期请重新发起。</p>
+        <div class="btn-row"><button class="btn primary" id="auth-start">发起登录（新账号）</button><button class="btn" id="login-open">打开授权链接</button><button class="btn" id="login-copy">复制链接</button></div>
+        <p class="muted small">在浏览器或手机里完成登录后，本页会自动检测并保存。授权链接 5 分钟有效，过期请重新发起。</p>
       </div>
       <div class="card">
         <div class="card-head"><h3>导入凭据文件</h3></div>
-        <p class="muted small">如果已经在别的机器登录过 CodeBuddy CLI，可以把 .info 文件内容粘贴进来，或者选择文件上传。凭据只写入容器数据卷。</p>
+        <p class="muted small">如果已经在别的机器登录过 CodeBuddy CLI，可以粘贴 .info 文件内容或选择文件上传。同一账号重复导入只会更新凭据，不会产生第二行。</p>
         <textarea id="auth-import-text" rows="5" placeholder='粘贴 .info 文件的 JSON 内容'></textarea>
         <div class="btn-row">
           <input type="file" id="auth-file" accept=".info,.json,application/json">
@@ -136,7 +129,8 @@
         <div class="hint" id="auth-import-msg"></div>
       </div>
       <div class="card">
-        <div class="card-head"><h3>离线自检输出</h3></div>
+        <div class="card-head"><h3>离线自检</h3><button class="btn ghost small" id="auth-doctor">运行</button></div>
+        <p class="muted small">只检查本地凭据文件格式是否正确，不联网。要确认账号还能正常签到，请用列表里的「自检」（会联网查询签到状态）。</p>
         <pre class="code-box" id="doctor-out">尚未运行</pre>
       </div>
     </section>
@@ -146,7 +140,7 @@
         <div class="card-head"><h3>命令面板</h3></div>
         <p class="muted small">九项功能一键执行，同一时间只允许一个任务运行。</p>
         <div class="field-row">
-          <label>指定账号（可留空）<input id="run-account" placeholder="留空 = 全部账号同时执行"></label>
+          <label>指定账号<select id="run-account"><option value="">全部账号（一批同时执行）</option></select></label>
         </div>
         <div class="action-grid" id="action-grid"></div>
       </div>
@@ -162,31 +156,13 @@
       </div>
     </section>
 
-    <section class="page hidden" id="page-accounts">
-      <div class="card">
-        <div class="card-head"><h3>已绑定账号</h3><button class="btn ghost small" id="acc-refresh">刷新</button></div>
-        <div class="report-box" id="acc-output">尚未查询</div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>账号操作</h3></div>
-        <div class="field-row">
-          <label>账号名<input id="acc-name" placeholder="例如 work / home"></label>
-        </div>
-        <div class="btn-row">
-          <button class="btn primary" data-acc="bind">绑定当前登录态</button>
-          <button class="btn" data-acc="use">设为当前账号</button>
-          <button class="btn danger" data-acc="unbind">解绑</button>
-        </div>
-        <div class="hint" id="acc-msg"></div>
-      </div>
-    </section>
-
     <section class="page hidden" id="page-logs">
       <div class="card">
         <div class="card-head">
           <h3>运行日志</h3>
           <div class="btn-row tight">
             <select id="log-date"></select>
+            <select id="log-account"><option value="">全部账号</option></select>
             <input id="log-keyword" placeholder="筛选关键词">
             <button class="btn ghost small" id="log-refresh">刷新</button>
             <button class="btn ghost small" id="log-download">下载</button>

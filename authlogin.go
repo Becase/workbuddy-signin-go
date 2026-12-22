@@ -107,6 +107,7 @@ type qrLoginSession struct {
 	ExpiresAt  time.Time
 	LastPoll   time.Time
 	AccountUID string
+	Target     string // 重新登录时指定的账号名；为空表示新建/按 uid 自动匹配
 }
 
 func (s *qrLoginSession) snapshot(includeQR bool) map[string]interface{} {
@@ -122,7 +123,7 @@ func (s *qrLoginSession) snapshot(includeQR bool) map[string]interface{} {
 }
 
 // startQRLogin 向腾讯申请 state + authUrl，并生成二维码 SVG。
-func startQRLogin() (*qrLoginSession, error) {
+func startQRLogin(target string) (*qrLoginSession, error) {
 	env, err := pluginJSON(http.MethodPost, pluginStateURL(), "", map[string]interface{}{})
 	if err != nil {
 		return nil, fmt.Errorf("获取授权链接失败：%w", err)
@@ -146,6 +147,7 @@ func startQRLogin() (*qrLoginSession, error) {
 		State:     state,
 		AuthURL:   authURL,
 		QR:        qrToSVG(qr, 6),
+		Target:    strings.TrimSpace(target),
 		Status:    "waiting",
 		Message:   "请用 WorkBuddy / 腾讯 Copilot 扫码授权，链接 5 分钟内有效",
 		Started:   now,
@@ -223,13 +225,14 @@ func pollQRLogin(s *qrLoginSession) bool {
 		},
 	}
 	payload, _ := json.MarshalIndent(cred, "", "  ")
-	if err := atomicWrite(CLI_AUTH_FILE, append(payload, '\n'), 0o600); err != nil {
+	result, err := upsertCredential(append(payload, '\n'), s.Target)
+	if err != nil {
 		s.Message = "凭据保存失败：" + err.Error()
 		s.Status = "error"
 		return true
 	}
 	s.Status = "success"
 	s.AccountUID = uidHint(uid)
-	s.Message = "登录成功，凭据已保存（UID " + uidHint(uid) + "）"
+	s.Message = asString(result["report"])
 	return true
 }

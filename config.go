@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const APP_VERSION = "1.7.1"
+const APP_VERSION = "1.7.2"
 
 var (
 	DATA_DIR           = envDefault("DATA_DIR", "/app/data")
@@ -275,6 +275,11 @@ func appendLog(record map[string]interface{}) {
 }
 
 func readLogs(day, keyword string, limit int) []map[string]interface{} {
+	return readLogsFilter(day, keyword, "", limit)
+}
+
+// readLogsFilter 读取日志并按关键词、账号名筛选；账号名为空表示不筛选。
+func readLogsFilter(day, keyword, account string, limit int) []map[string]interface{} {
 	path := logPath(day)
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -296,6 +301,9 @@ func readLogs(day, keyword string, limit int) []map[string]interface{} {
 			if !strings.Contains(string(blob), keyword) {
 				continue
 			}
+		}
+		if account != "" && asString(item["account"]) != account {
+			continue
 		}
 		out = append(out, item)
 	}

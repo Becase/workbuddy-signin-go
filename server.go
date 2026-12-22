@@ -8,8 +8,8 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -184,9 +184,8 @@ func (s *appServer) routes() http.Handler {
 }
 
 func (s *appServer) handleHealth(w http.ResponseWriter, r *http.Request) {
-	path, _ := findAuthFile()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"ok": true, "version": APP_VERSION, "auth": path != "", "time": stampStr(),
+		"ok": true, "version": APP_VERSION, "auth": asInt(accountsSummary()["count"], 0) > 0, "time": stampStr(),
 	})
 }
 
@@ -295,6 +294,9 @@ func (s *appServer) handleState(w http.ResponseWriter, r *http.Request) {
 	sch := cfg.Schedule
 	var latest map[string]interface{}
 	for _, item := range readLogs("", "", 20) {
+		if item["summary"] == true {
+			continue
+		}
 		if knownActions[asString(item["action"])] {
 			latest = item
 			break
@@ -318,7 +320,8 @@ func (s *appServer) handleState(w http.ResponseWriter, r *http.Request) {
 		"schedule": sch, "notify_enabled": asBool(cfg.Notify["enabled"]),
 		"next_schedule": nxt, "runs": st.Runs, "last_run": st.LastRun,
 		"last_result": st.LastResult, "latest": latest,
-		"checkin": latestCheckin(), "growth": latestGrowth(),
+		"latest_accounts": latestAccountResults(),
+		"checkin":         latestCheckin(), "growth": latestGrowth(),
 		"server_time": stampStr(), "signin_exists": true, "cli_exists": true,
 	})
 }
@@ -377,6 +380,7 @@ func (s *appServer) handleLogs(w http.ResponseWriter, r *http.Request) {
 			day = ""
 		}
 		keyword := r.URL.Query().Get("keyword")
+		account := r.URL.Query().Get("account")
 		limit := 200
 		if v := r.URL.Query().Get("limit"); v != "" {
 			if n, err := strconv.Atoi(v); err == nil {
@@ -394,7 +398,9 @@ func (s *appServer) handleLogs(w http.ResponseWriter, r *http.Request) {
 			current = todayStr()
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"items": readLogs(day, keyword, limit), "days": listLogDays(), "date": current,
+			"items": readLogsFilter(day, keyword, account, limit),
+			"days":  listLogDays(), "date": current, "account": account,
+			"accounts": logAccountNames(day),
 		})
 	case http.MethodDelete:
 		day := r.URL.Query().Get("date")
@@ -406,6 +412,27 @@ func (s *appServer) handleLogs(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, "method_not_allowed")
 	}
+}
+
+// logAccountNames 给出日志筛选下拉框的账号列表：当前账号清单 + 当日日志里出现过的账号。
+func logAccountNames(day string) []string {
+	seen := map[string]bool{}
+	names := []string{}
+	if reg, err := loadRegistry(); err == nil {
+		for _, e := range reg.Accounts {
+			seen[e.Name] = true
+			names = append(names, e.Name)
+		}
+	}
+	extra := []string{}
+	for _, item := range readLogsFilter(day, "", "", 1000) {
+		if name := asString(item["account"]); name != "" && !seen[name] {
+			seen[name] = true
+			extra = append(extra, name)
+		}
+	}
+	sort.Strings(extra)
+	return append(names, extra...)
 }
 
 func (s *appServer) handleLogsDownload(w http.ResponseWriter, r *http.Request) {
@@ -595,8 +622,9 @@ func (s *appServer) handleAccounts(w http.ResponseWriter, r *http.Request) {
 
 func (s *appServer) handleAccountsAction(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Op   string `json:"op"`
-		Name string `json:"name"`
+		Op    string `json:"op"`
+		Name  string `json:"name"`
+		Value string `json:"value"`
 	}
 	if readJSONBody(r, &body) != nil {
 		writeErr(w, http.StatusBadRequest, "invalid_json")
@@ -604,25 +632,36 @@ func (s *appServer) handleAccountsAction(w http.ResponseWriter, r *http.Request)
 	}
 	op := strings.TrimSpace(body.Op)
 	name := strings.TrimSpace(body.Name)
-	if op != "bind" && op != "use" && op != "unbind" {
+	switch op {
+	case "pause", "resume", "delete", "rename", "check":
+	default:
 		writeErr(w, http.StatusBadRequest, "不支持的账号操作")
 		return
 	}
-	if op != "use" && !regexp.MustCompile(`^[\w.\-一-龥]{1,32}$`).MatchString(name) {
-		writeErr(w, http.StatusBadRequest, "账号名不合法")
+	if name == "" {
+		writeErr(w, http.StatusBadRequest, "缺少账号名")
 		return
 	}
-	outcome := runAccountCommand(op, name)
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"ok": outcome.Code == 0, "output": asString(outcome.Out["report"]),
-		"result": outcome.Out["result"],
-	})
+	if op == "check" {
+		outcome := accountCheck(name)
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"ok": outcome.Code == 0, "output": asString(outcome.Out["report"]),
+			"result": outcome.Out["result"], "raw": outcome.Out,
+		})
+		return
+	}
+	result, err := accountAction(op, name, body.Value)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "output": asString(result["report"]), "result": result})
 }
 
 func (s *appServer) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"auth": authSummary(), "cli_exists": true, "cli_path": "内置扫码登录（无需 CLI）",
-		"credentials": credentialInventory(),
+		"accounts": accountRows(),
 	})
 }
 
@@ -632,7 +671,11 @@ var (
 )
 
 func (s *appServer) handleAuthLoginStart(w http.ResponseWriter, r *http.Request) {
-	session, err := startQRLogin()
+	var body struct {
+		Target string `json:"target"`
+	}
+	_ = readJSONBody(r, &body)
+	session, err := startQRLogin(body.Target)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
@@ -715,27 +758,44 @@ func (s *appServer) handleAuthImport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "缺少 auth / accessToken 字段，不像是登录凭据")
 		return
 	}
-	name := "imported-" + localNow().Format("20060102150405") + ".info"
-	target := filepath.Join(AUTH_DIR, name)
-	data, _ := json.Marshal(parsed)
-	if atomicWrite(target, data, 0o600) != nil {
-		writeErr(w, http.StatusInternalServerError, "保存凭据失败")
+	data, _ := json.MarshalIndent(parsed, "", "  ")
+	result, err := upsertCredential(append(data, '\n'), "")
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "file": name})
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"ok": true, "account": result["account"], "report": result["report"],
+	})
 }
 
+// handleAuthDelete 支持两种用法：带 name 只删除该账号；不带 name 清空全部账号。
 func (s *appServer) handleAuthDelete(w http.ResponseWriter, r *http.Request) {
-	removed := []string{}
-	candidates := []string{CLI_AUTH_FILE}
-	for _, p := range listInfoFiles(AUTH_DIR) {
-		candidates = append(candidates, p)
-	}
-	for _, p := range candidates {
-		if _, err := os.Stat(p); err == nil {
-			_ = os.Remove(p)
-			removed = append(removed, filepath.Base(p))
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	if name != "" {
+		result, err := accountAction("delete", name, "")
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
 		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "report": result["report"]})
+		return
+	}
+	adoptLooseCredentials()
+	reg, err := loadRegistry()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	removed := []string{}
+	for _, e := range reg.Accounts {
+		_ = os.Remove(credentialPath(e))
+		removed = append(removed, e.Name)
+	}
+	empty := emptyRegistry()
+	_ = saveRegistry(empty)
+	for _, p := range looseCredentialPaths() {
+		_ = os.Remove(p)
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "removed": removed})
 }

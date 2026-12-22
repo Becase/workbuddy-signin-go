@@ -94,22 +94,24 @@ async function loadState() {
   if (r.status !== 200) return;
   const d = r.data;
   const auth = d.auth || {};
-  $('s-auth').textContent = auth.present ? '已就绪' : '未登录';
-  let foot = auth.present ? (auth.format + (auth.uid ? ' / ' + auth.uid : '')) : '请到登录页完成授权';
-  if (auth.present && auth.days_left !== null && auth.days_left !== undefined) {
+  const count = auth.count || 0;
+  $('s-auth').textContent = count ? (count + ' 个账号') : '未登录';
+  let foot = count ? (auth.names || '') : '请到「登录与凭据」扫码或导入';
+  if (auth.paused) foot += '｜暂停 ' + auth.paused;
+  if (auth.days_left !== null && auth.days_left !== undefined) {
     if (auth.days_left < 0) foot += '｜凭据已过期，请重新登录';
-    else if (auth.days_left <= 7) foot += '｜仅剩 ' + auth.days_left + ' 天，请尽快重新登录';
+    else if (auth.days_left <= 7) foot += '｜最早剩 ' + auth.days_left + ' 天';
     else foot += '｜有效期至 ' + (auth.expires_at || '').slice(0, 10);
   }
   $('s-auth-foot').textContent = foot;
-  if (auth.present && auth.days_left !== null && auth.days_left !== undefined && auth.days_left <= 7) {
+  if (auth.days_left !== null && auth.days_left !== undefined && auth.days_left <= 7) {
     $('s-auth-foot').style.color = 'var(--warn, #e0a33e)';
   } else {
     $('s-auth-foot').style.color = '';
   }
   const pill = $('pill-auth');
-  pill.textContent = auth.present ? '凭据正常' : '缺少登录凭据';
-  pill.className = 'pill' + (auth.present ? ' ok' : '');
+  pill.textContent = count ? (count + ' 个账号' + (auth.paused ? ' / 暂停 ' + auth.paused : '')) : '缺少登录凭据';
+  pill.className = 'pill' + (count ? ' ok' : '');
   const latest = d.latest || {};
   const checkin = d.checkin || {};
   $('s-today').textContent = checkin.result ? resultLabel(checkin.result) : (d.last_result ? '已运行' : '尚无记录');
@@ -119,6 +121,7 @@ async function loadState() {
   $('s-runs').textContent = d.runs || 0;
   $('dash-report').textContent = latest.report || d.last_result || '暂无运行记录';
   $('dash-time').textContent = latest.ts ? ('记录时间 ' + latest.ts) : '';
+  renderAccountResults(d.latest_accounts);
   renderGrowth(d.growth);
   $('about-kv').innerHTML = kvHtml([
     ['脚本', d.signin_exists ? 'signin.py 已加载' : 'signin.py 缺失'],
@@ -126,6 +129,29 @@ async function loadState() {
     ['服务端时间', d.server_time],
     ['通知状态', d.notify_enabled ? '已启用' : '未启用'],
   ]);
+}
+
+function renderAccountResults(rows) {
+  const box = $('dash-accounts');
+  if (!box) return;
+  if (!rows || !rows.length) {
+    box.innerHTML = '<div class="muted small">还没有账号，去「登录与凭据」扫码登录即可。</div>';
+    return;
+  }
+  let newest = '';
+  box.innerHTML = rows.map((a) => {
+    const result = a.last_result ? resultLabel(a.last_result) : '尚无记录';
+    const cls = (a.last_result === 'ERROR' || a.last_result === 'NO_AUTH' || a.last_result === 'AUTH_ERROR' || a.last_result === 'EXPIRED') ? 'bad'
+      : (a.last_result === 'ALREADY' || a.last_result === 'PENDING' || a.last_result === 'OK') ? 'ok' : '';
+    if (a.last_run_at && a.last_run_at > newest) newest = a.last_run_at;
+    return '<div class="account-result">' +
+      '<div class="account-result-top"><b>' + esc(a.name) + '</b>' +
+      (a.paused ? ' <span class="tag warn">已暂停</span>' : '') +
+      ' <span class="tag ' + cls + '">' + esc(result) + '</span>' +
+      '<span class="muted">' + esc(a.last_run_at || '') + '</span></div>' +
+      '<div class="account-result-report">' + esc(a.last_report || '暂无运行记录') + '</div></div>';
+  }).join('');
+  $('dash-time').textContent = newest ? ('记录时间 ' + newest) : '';
 }
 
 function kvHtml(pairs) {
@@ -151,6 +177,9 @@ const RESULT_LABELS = {
   NETWORK: '网络异常',
   ERROR: '执行失败',
   UNKNOWN: '结果未知',
+  ALL: '多账号汇总',
+  PAUSED: '已暂停',
+  NO_ACCOUNTS: '没有可执行账号',
   ACCOUNTS: '账号列表',
   BOUND: '账号已绑定',
   ACTIVE: '已切换账号',
@@ -256,10 +285,9 @@ function switchTab(tab) {
   document.querySelectorAll('.page').forEach((p) => p.classList.toggle('hidden', p.id !== 'page-' + tab));
   const titles = {
     dashboard: ['仪表盘', '容器运行状态与最近结果'],
-    auth: ['登录与凭据', '扫码登录、全部账号与凭据、离线自检'],
+    auth: ['登录与凭据', '扫码登录、账号清单、离线自检'],
     run: ['立即执行', '全部功能做成按钮，点一下就跑'],
-    accounts: ['多账号', '绑定、切换与解绑'],
-    logs: ['运行日志', '按日期查看、筛选与导出'],
+    logs: ['运行日志', '按日期、账号查看与导出'],
     schedule: ['定时任务', '每日签到与轮询补签'],
     notify: ['通知', '微信、邮箱、企业微信等多渠道推送'],
     settings: ['设置', '环境变量与访问密码'],
@@ -267,7 +295,6 @@ function switchTab(tab) {
   $('page-title').textContent = titles[tab][0];
   $('page-sub').textContent = titles[tab][1];
   if (tab === 'auth') renderAuthStatus();
-  if (tab === 'accounts') renderAccounts();
   if (tab === 'logs') renderLogs();
   if (tab === 'schedule') loadSchedule();
   if (tab === 'run') renderCaps();
@@ -282,42 +309,85 @@ function credExpiryText(a) {
   return text;
 }
 
+function accountStatusText(a) {
+  if (a.paused) return '已暂停，不参与签到';
+  if (a.credential_exists === false) return '凭据缺失';
+  return '参与签到';
+}
+
 function credListHtml(rows) {
   if (!rows.length) {
-    return '<div class="muted small">还没有任何凭据：点下方「发起登录」扫码，或导入凭据文件。</div>';
+    return '<div class="muted small">还没有任何账号：点下方「发起登录（新账号）」扫码，或导入凭据文件。</div>';
   }
   const body = rows.map((a) => {
     let color = '';
     if (a.credential_exists === false || (a.days_left !== null && a.days_left !== undefined && a.days_left < 0)) color = 'var(--bad)';
     else if (a.days_left !== null && a.days_left !== undefined && a.days_left <= 7) color = 'var(--warn)';
+    const action = a.paused ? '恢复' : '暂停';
+    const result = a.last_result ? resultLabel(a.last_result) : '尚无记录';
     return '<tr>' +
-      '<td>' + (a.kind === 'account' ? '<b>' + esc(a.name) + '</b>' : '—') + '</td>' +
-      '<td>' + esc(a.source) + '</td>' +
+      '<td><b>' + esc(a.name) + '</b>' + (a.paused ? ' <span class="tag warn">暂停</span>' : '') + '</td>' +
       '<td>' + esc(a.uid || '—') + '</td>' +
       '<td' + (color ? ' style="color:' + color + '"' : '') + '>' + esc(credExpiryText(a)) + '</td>' +
-      '<td>' + esc(a.status) + '</td>' +
-      '<td class="wrap">' + esc(a.file || '—') + '</td>' +
-      '</tr>';
+      '<td>' + esc(accountStatusText(a)) + '</td>' +
+      '<td class="wrap">' + esc(result) + (a.last_report ? '<br><span class="muted small">' + esc(a.last_report) + '</span>' : '') + '</td>' +
+      '<td class="row-actions">' +
+        '<button class="btn ghost small" data-acc-action="relogin" data-name="' + esc(a.name) + '">重新登录</button>' +
+        '<button class="btn ghost small" data-acc-action="check" data-name="' + esc(a.name) + '">自检</button>' +
+        '<button class="btn ghost small" data-acc-action="pause" data-name="' + esc(a.name) + '">' + action + '</button>' +
+        '<button class="btn ghost small" data-acc-action="rename" data-name="' + esc(a.name) + '">重命名</button>' +
+        '<button class="btn danger small" data-acc-action="delete" data-name="' + esc(a.name) + '">清除</button>' +
+      '</td></tr>';
   }).join('');
-  return '<table class="cred-table"><thead><tr><th>名称</th><th>来源</th><th>UID</th><th>有效期</th><th>状态</th><th>凭据文件</th></tr></thead><tbody>' + body + '</tbody></table>';
+  return '<div class="table-scroll"><table class="cred-table"><thead><tr><th>名称</th><th>UID</th><th>有效期</th><th>状态</th><th>最近结果</th><th>操作</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+}
+
+let ACCOUNTS = [];
+
+function fillAccountSelects() {
+  const names = ACCOUNTS.map((a) => a.name);
+  const runSel = $('run-account');
+  if (runSel) {
+    const keep = runSel.value;
+    runSel.innerHTML = '<option value="">全部账号（一批同时执行）</option>' +
+      names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+    runSel.value = names.includes(keep) ? keep : '';
+  }
+  const logSel = $('log-account');
+  if (logSel) {
+    const keep = logSel.value;
+    logSel.innerHTML = '<option value="">全部账号</option>' +
+      names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+    logSel.value = names.includes(keep) ? keep : '';
+  }
 }
 
 async function renderAuthStatus() {
   const r = await api('/api/auth/status');
   if (r.status !== 200) return;
+  ACCOUNTS = Array.isArray(r.data.accounts) ? r.data.accounts : [];
+  $('cred-list').innerHTML = credListHtml(ACCOUNTS);
   const a = r.data.auth || {};
-  const rows = Array.isArray(r.data.credentials) ? r.data.credentials : [];
-  $('cred-list').innerHTML = credListHtml(rows) +
-    '<div class="muted small" style="margin-top:10px">签到时执行的是「已绑定账号」。新扫码或导入的凭据，要先到「多账号」页绑定，才会参与签到。</div>';
-  $('auth-kv').innerHTML = kvHtml([
-    ['凭据状态', a.present ? '已写入' : '未找到'],
-    ['格式', a.format || '-'],
-    ['账号标识', a.uid || '-'],
-    ['有效期', a.expires_at ? (a.expires_at + (a.days_left !== null && a.days_left !== undefined ? '（剩 ' + a.days_left + ' 天）' : '')) : '-'],
-    ['文件', a.path || '-'],
-    ['大小', a.size ? a.size + ' 字节' : '-'],
-    ['登录方式', r.data.cli_exists ? '容器内扫码登录' : '需导入凭据'],
-  ]);
+  $('auth-summary').textContent = a.count ? (a.names + (a.paused ? '（暂停 ' + a.paused + '）' : '')) : '还没有账号';
+  fillAccountSelects();
+  document.querySelectorAll('[data-acc-action]').forEach((b) => b.addEventListener('click', () => accountActionClick(b.dataset.accAction, b.dataset.name)));
+}
+
+async function accountActionClick(op, name) {
+  if (op === 'relogin') {
+    startAuthLogin(name);
+    return;
+  }
+  let value = '';
+  if (op === 'delete' && !confirm('确定清除账号「' + name + '」及其凭据？清除后需要重新登录。')) return;
+  if (op === 'rename') {
+    value = prompt('给账号「' + name + '」起个新名字（中英文、数字、点、下划线、短横线，1-32 字符）', name);
+    if (value === null) return;
+  }
+  const r = await api('/api/accounts/action', { method: 'POST', body: { op, name, value } });
+  setHint('login-status', r.data.output || r.data.error || '', r.status === 200 ? 'ok' : 'err');
+  renderAuthStatus();
+  loadState();
 }
 
 async function loadCaps() {
@@ -401,12 +471,14 @@ function renderLoginInfo(d) {
   };
 }
 
-async function startAuthLogin() {
+async function startAuthLogin(target) {
   $('login-panel').classList.remove('hidden');
   $('qr-wrap').innerHTML = '';
   $('login-url').textContent = '';
-  setHint('login-status', '正在生成扫码登录二维码 ...');
-  const r = await api('/api/auth/login/start', { method: 'POST', body: {} });
+  $('login-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const what = target ? ('为账号「' + target + '」重新登录') : '发起登录';
+  setHint('login-status', what + '：正在生成扫码登录二维码 ...');
+  const r = await api('/api/auth/login/start', { method: 'POST', body: { target: target || '' } });
   if (r.status !== 200) { setHint('login-status', r.data.error || '启动失败', 'err'); return; }
   const sid = r.data.id;
   AUTH_LOGIN_SID = sid;
@@ -428,65 +500,22 @@ async function startAuthLogin() {
   }, 2000);
 }
 
-async function renderAccounts() {
-  const r = await api('/api/accounts');
-  const out = $('acc-output');
-  if (r.status !== 200) {
-    out.textContent = r.data.error || '查询失败';
-    return;
-  }
-  // Go 版直接返回结构化对象；同时兼容旧版 { ok, output: "<json>" } 格式。
-  let data = r.data;
-  if (data && typeof data.output === 'string') {
-    try { data = JSON.parse(data.output); } catch (e) { data = null; }
-  }
-  if (!data || !Array.isArray(data.accounts)) {
-    out.textContent = (r.data && r.data.output) || '查询失败';
-    return;
-  }
-  const accounts = data.accounts;
-  const active = data.active || '';
-  if (!accounts.length) {
-    out.textContent = '还没有绑定任何账号。\n当前登录态已经可用，给账号起个名字，点下面「绑定当前登录态」就能存下来。绑定的账号会在签到时一批同时执行。';
-    return;
-  }
-  const rows = [];
-  rows.push('已绑定 ' + accounts.length + ' 个账号，当前账号：' + (active || '未指定') + '（签到时全部账号同时执行）');
-  accounts.forEach((a) => {
-    if (typeof a === 'string') {
-      rows.push('· ' + a + (a === active ? '（当前）' : ''));
-      return;
-    }
-    const name = a.name || a.label || '';
-    if (!name) return;
-    const bits = [];
-    if (name === active) bits.push('当前');
-    if (a.uid) bits.push('UID ' + a.uid);
-    if (a.expires_at) bits.push('有效期至 ' + a.expires_at.slice(0, 10));
-    if (a.credential_exists === false) bits.push('凭据文件缺失');
-    rows.push('· ' + name + (bits.length ? '（' + bits.join('，') + '）' : ''));
-  });
-  if (data.report) rows.push('', data.report);
-  out.textContent = rows.join('\n');
-}
-
-async function accAction(op) {
-  const name = $('acc-name').value.trim();
-  const r = await api('/api/accounts/action', { method: 'POST', body: { op, name } });
-  setHint('acc-msg', r.data.output || r.data.error || '', r.data.ok ? 'ok' : 'err');
-  renderAccounts();
-}
-
 async function renderLogs() {
   const date = $('log-date').value || '';
   const keyword = $('log-keyword').value.trim();
-  const r = await api('/api/logs?date=' + encodeURIComponent(date) + '&keyword=' + encodeURIComponent(keyword) + '&limit=300');
+  const account = $('log-account').value || '';
+  const r = await api('/api/logs?date=' + encodeURIComponent(date) + '&keyword=' + encodeURIComponent(keyword) + '&account=' + encodeURIComponent(account) + '&limit=300');
   if (r.status !== 200) return;
   const days = r.data.days || [];
   const sel = $('log-date');
   const keep = sel.value;
   sel.innerHTML = days.map((d) => '<option value="' + esc(d) + '">' + esc(d) + '</option>').join('') || '<option value="">今日</option>';
   if (keep && days.includes(keep)) sel.value = keep;
+  const accSel = $('log-account');
+  const accKeep = accSel.value;
+  const accNames = r.data.accounts || [];
+  accSel.innerHTML = '<option value="">全部账号</option>' + accNames.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+  accSel.value = accNames.includes(accKeep) ? accKeep : '';
   const items = r.data.items || [];
   $('log-list').innerHTML = items.length ? items.map((it) => {
     const cls = (it.result === 'ERROR' || it.result === 'NO_AUTH' || it.needs_attention) ? 'bad' :
@@ -494,6 +523,7 @@ async function renderLogs() {
     return '<div class="log-item"><div class="log-top">' +
       '<span class="tag ' + cls + '" title="' + esc(it.result || '') + '">' + esc(it.result ? resultLabel(it.result) : '已运行') + '</span>' +
       '<span class="tag">' + esc(ACTION_LABELS[it.action] || it.action || '') + '</span>' +
+      (it.summary ? '<span class="tag">多账号汇总</span>' : '') +
       '<span class="tag">' + esc(triggerLabel(it.trigger)) + '</span>' +
       '<span class="muted">' + esc(it.ts || '') + '</span></div>' +
       '<div class="log-body">' + esc(it.report || '') + '</div>' +
@@ -735,24 +765,20 @@ function bindEvents() {
   }));
 
   $('auth-refresh').onclick = renderAuthStatus;
-  $('auth-start').onclick = startAuthLogin;
+  $('auth-start').onclick = () => startAuthLogin('');
   $('auth-cancel').onclick = async () => {
     if (LOGIN_TIMER) { clearInterval(LOGIN_TIMER); LOGIN_TIMER = null; }
     if (AUTH_LOGIN_SID) {
       await api('/api/auth/login/cancel', { method: 'POST', body: { id: AUTH_LOGIN_SID } });
       AUTH_LOGIN_SID = null;
     }
-    $('login-panel').classList.add('hidden');
+    $('qr-wrap').innerHTML = '';
+    $('login-url').textContent = '';
+    setHint('login-status', '已取消，可以重新发起登录');
   };
   $('auth-doctor').onclick = async () => {
     const r = await api('/api/doctor');
     $('doctor-out').textContent = r.data.output || r.data.error || '无输出';
-  };
-  $('auth-clear').onclick = async () => {
-    if (!confirm('确定删除当前凭据？删除后需要重新登录。')) return;
-    const r = await api('/api/auth', { method: 'DELETE' });
-    setHint('login-status', r.data.ok ? ('已删除 ' + (r.data.removed || []).length + ' 个凭据文件') : '删除失败', 'ok');
-    renderAuthStatus(); loadState();
   };
   $('auth-file').onchange = (e) => {
     const f = e.target.files[0];
@@ -763,16 +789,14 @@ function bindEvents() {
   };
   $('auth-import-btn').onclick = async () => {
     const r = await api('/api/auth/import', { method: 'POST', body: { content: $('auth-import-text').value } });
-    setHint('auth-import-msg', r.data.ok ? ('导入成功：' + (r.data.file || '已保存')) : (r.data.error || '导入失败'), r.data.ok ? 'ok' : 'err');
+    setHint('auth-import-msg', r.data.ok ? ('导入成功：' + (r.data.report || r.data.account || '已保存')) : (r.data.error || '导入失败'), r.data.ok ? 'ok' : 'err');
     if (r.data.ok) { renderAuthStatus(); loadState(); }
   };
-
-  $('acc-refresh').onclick = renderAccounts;
-  document.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => accAction(b.dataset.acc)));
 
   $('log-refresh').onclick = renderLogs;
   $('log-keyword').oninput = renderLogs;
   $('log-date').onchange = renderLogs;
+  $('log-account').onchange = renderLogs;
   $('log-auto').onclick = () => {
     LOG_AUTO = !LOG_AUTO;
     $('log-auto').textContent = '自动刷新：' + (LOG_AUTO ? '开' : '关');

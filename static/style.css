@@ -77,6 +77,14 @@ input[type=number] { max-width: 160px; }
 .cred-table tr:last-child td { border-bottom: 0; }
 .cred-table td { white-space: nowrap; }
 .cred-table td.wrap { white-space: normal; word-break: break-all; }
+.table-scroll { overflow-x: auto; }
+.row-actions { white-space: normal !important; }
+.row-actions .btn { margin: 2px 3px 2px 0; }
+.account-results { display: flex; flex-direction: column; gap: 8px; }
+.account-result { background: #0f1721; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+.account-result-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.account-result-top .muted { margin-left: auto; font-size: 11px; }
+.account-result-report { margin-top: 6px; font-size: 12px; color: var(--muted); word-break: break-word; }
 #nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .nav-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
   padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted);

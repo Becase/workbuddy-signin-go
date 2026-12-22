@@ -1707,8 +1707,7 @@ func runDaily(b *budget, headers map[string]string, endpoint string) (int, map[s
 var knownActions = map[string]bool{
 	"auto": true, "silent": true, "growth": true, "silent-poll": true,
 	"silent-growth": true, "status": true, "claim": true, "all": true,
-	"doctor": true, "accounts": true, "bind": true, "use": true,
-	"unbind": true, "help": true,
+	"doctor": true, "accounts": true, "help": true,
 }
 
 func dispatch(b *budget, action string, headers map[string]string, endpoint string) (int, map[string]interface{}, bool) {

@@ -14,7 +14,7 @@ import (
 func startupBanner() {
 	cfg := loadConfig()
 	sch := cfg.Schedule
-	path, _ := findAuthFile()
+	info := accountsSummary()
 	enabledCh := []string{}
 	channels := asMap(cfg.Notify["channels"])
 	for name, raw := range channels {
@@ -26,8 +26,11 @@ func startupBanner() {
 	fmt.Println(line)
 	fmt.Println("WorkBuddy 签到控制台已启动 (Go)")
 	fmt.Printf("数据目录：%s\n", DATA_DIR)
-	if path != "" {
-		fmt.Println("登录凭据：已就绪")
+	if asInt(info["count"], 0) > 0 {
+		fmt.Printf("登录凭据：%s\n", asString(info["format"]))
+		if asInt(info["paused"], 0) > 0 {
+			fmt.Printf("暂停签到：%d 个账号\n", asInt(info["paused"], 0))
+		}
 	} else {
 		fmt.Println("登录凭据：缺失，请在网页扫码登录或导入")
 	}
@@ -77,6 +80,8 @@ func main() {
 	ensureDirs()
 	// 首次启动生成配置
 	_ = loadConfig()
+	// 把旧的散落凭据收编进账号清单：以后扫码或导入的凭据本身就是账号。
+	adoptLooseCredentials()
 	cleanupLogs(LOG_RETENTION_DAYS)
 
 	s := newServer()

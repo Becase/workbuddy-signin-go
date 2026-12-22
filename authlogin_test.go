@@ -13,10 +13,11 @@ import (
 
 func TestQRLoginFlow(t *testing.T) {
 	tmp := t.TempDir()
-	origFile := CLI_AUTH_FILE
+	origAccounts, origFile := ACCOUNTS_DIR, CLI_AUTH_FILE
+	ACCOUNTS_DIR = filepath.Join(tmp, "accounts")
 	CLI_AUTH_FILE = filepath.Join(tmp, "auth", "Tencent-Cloud.coding-copilot.info")
-	defer func() { CLI_AUTH_FILE = origFile }()
-	if err := os.MkdirAll(filepath.Dir(CLI_AUTH_FILE), 0o700); err != nil {
+	defer func() { ACCOUNTS_DIR, CLI_AUTH_FILE = origAccounts, origFile }()
+	if err := os.MkdirAll(ACCOUNTS_DIR, 0o700); err != nil {
 		t.Fatal(err)
 	}
 
@@ -61,7 +62,7 @@ func TestQRLoginFlow(t *testing.T) {
 	pluginBaseURL = srv.URL
 	defer func() { pluginBaseURL = origBase }()
 
-	session, err := startQRLogin()
+	session, err := startQRLogin("")
 	if err != nil {
 		t.Fatalf("startQRLogin: %v", err)
 	}
@@ -74,7 +75,11 @@ func TestQRLoginFlow(t *testing.T) {
 	if !pollQRLogin(session) || session.Status != "success" {
 		t.Fatalf("轮询未成功: status=%s message=%s", session.Status, session.Message)
 	}
-	raw, err := os.ReadFile(CLI_AUTH_FILE)
+	rows := accountRows()
+	if len(rows) != 1 || asString(rows[0]["name"]) != "测试账号" || asString(rows[0]["uid"]) != "12345678" {
+		t.Fatalf("扫码结果应直接成为账号: %+v", rows)
+	}
+	raw, err := os.ReadFile(credentialPath(*findEntryOrFail(t, "12345678")))
 	if err != nil {
 		t.Fatalf("凭据未写入: %v", err)
 	}

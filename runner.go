@@ -123,8 +123,6 @@ func runActionOnce(action, account string) runOutcome {
 	switch action {
 	case "accounts":
 		return runOutcome{0, listAccounts()}
-	case "bind", "use", "unbind":
-		return runAccountCommand(action, account)
 	case "help":
 		return runOutcome{0, map[string]interface{}{
 			"result": "HELP",
@@ -150,7 +148,7 @@ func runOneContext(b *budget, action, label, path string, entry *accountEntry) r
 	if path == "" {
 		return runOutcome{1, map[string]interface{}{
 			"result": "MISSING", "needs_attention": true,
-			"report": "该账号的凭据副本已丢失，请重新登录该账号后执行 bind --force",
+			"report": "该账号的凭据副本已丢失，请在「登录与凭据」页点该账号的「重新登录」",
 		}}
 	}
 	session, err := loadSession(path)
@@ -181,7 +179,7 @@ func runOneContext(b *budget, action, label, path string, entry *accountEntry) r
 		if expired := sessionExpired(session); expired != "" {
 			return runOutcome{1, map[string]interface{}{
 				"result": "EXPIRED", "needs_attention": true,
-				"report": fmt.Sprintf("该账号的登录凭据已于 %s 过期，请重新登录该账号后执行 bind --force", expired),
+				"report": fmt.Sprintf("该账号的登录凭据已于 %s 过期，请在「登录与凭据」页点该账号的「重新登录」", expired),
 			}}
 		}
 	}
@@ -207,6 +205,8 @@ func runOneContext(b *budget, action, label, path string, entry *accountEntry) r
 	if uid := asString(asMap(session["account"])["uid"]); uid != "" {
 		out["uid_hint"] = uidHint(uid)
 	}
+	// 查状态这类命令的原始响应没有 result 字段，先归一化再写回账号的最近结果。
+	out = normalizeResult(out)
 	recordAccountRun(label, out, code, entry)
 	if (action == "silent-poll" || action == "silent-growth") && quiet && !envFlagSet("WORKBUDDY_GROWTH_LOG_EMPTY") {
 		return runOutcome{code, out}
@@ -303,42 +303,6 @@ func runContextsBatch(action string, contexts []credContext, warnings []string) 
 	return runOutcome{overall, out}
 }
 
-func runAccountCommand(op, name string) runOutcome {
-	switch op {
-	case "accounts":
-		return runOutcome{0, listAccounts()}
-	case "bind":
-		result, err := bindAccount(name, "", false)
-		if err != nil {
-			if ae, ok := err.(*accountsError); ok {
-				return runOutcome{1, ae.output()}
-			}
-			return runOutcome{1, map[string]interface{}{"result": "ERROR", "report": err.Error()}}
-		}
-		return runOutcome{0, result}
-	case "use":
-		result, err := useAccount(name)
-		if err != nil {
-			if ae, ok := err.(*accountsError); ok {
-				return runOutcome{1, ae.output()}
-			}
-			return runOutcome{1, map[string]interface{}{"result": "ERROR", "report": err.Error()}}
-		}
-		return runOutcome{0, result}
-	case "unbind":
-		result, err := unbindAccount(name)
-		if err != nil {
-			if ae, ok := err.(*accountsError); ok {
-				return runOutcome{1, ae.output()}
-			}
-			return runOutcome{1, map[string]interface{}{"result": "ERROR", "report": err.Error()}}
-		}
-		return runOutcome{0, result}
-	default:
-		return runOutcome{1, map[string]interface{}{"result": "ERROR", "report": "不支持的账号操作"}}
-	}
-}
-
 // ---------- 任务管理与通知 ----------
 
 func runSigninTask(action, account, trigger string) string {
@@ -377,10 +341,30 @@ func runSigninTask(action, account, trigger string) string {
 		task.Report = report
 		tasksMu.Unlock()
 
+		// 一个账号一条日志，运行日志页才能按账号筛选；多账号时另外写一条汇总记录。
+		rows := asSlice(raw["accounts"])
+		if len(rows) > 1 {
+			for _, item := range rows {
+				row := asMap(item)
+				if row == nil {
+					continue
+				}
+				appendLog(map[string]interface{}{
+					"action": action, "account": asString(row["account"]), "trigger": trigger,
+					"result": row["result"], "report": row["report"], "exit_code": row["code"],
+					"needs_attention": asInt(row["code"], 0) != 0, "detail": row, "summary": false,
+				})
+			}
+		}
+		logAccount := account
+		if logAccount == "" {
+			logAccount = asString(raw["account"])
+		}
 		appendLog(map[string]interface{}{
-			"action": action, "account": account, "trigger": trigger,
+			"action": action, "account": logAccount, "trigger": trigger,
 			"result": raw["result"], "report": report, "exit_code": outcome.Code,
 			"needs_attention": raw["needs_attention"] == true, "detail": raw,
+			"summary": len(rows) > 1,
 		})
 		st := loadState()
 		st.Runs++
@@ -418,6 +402,9 @@ func hasRunningTask() (*taskInfo, bool) {
 
 func latestCheckin() map[string]interface{} {
 	for _, item := range readLogs("", "", 80) {
+		if item["summary"] == true {
+			continue
+		}
 		if checkinActions[asString(item["action"])] && item["result"] != nil && asString(item["result"]) != "" {
 			return item
 		}
@@ -480,15 +467,7 @@ func latestGrowth() map[string]interface{} {
 }
 
 func authSummary() map[string]interface{} {
-	path, _ := findAuthFile()
-	if path == "" {
-		return map[string]interface{}{"present": false, "path": "", "uid": "", "format": "", "size": 0}
-	}
-	info := credentialInfo(path)
-	if uid := asString(info["uid"]); len(uid) > 8 {
-		info["uid"] = uid[:8]
-	}
-	return info
+	return accountsSummary()
 }
 
 // credentialInfo 读取一份凭据文件的基本信息（uid 保留完整值，供账号匹配用）。
