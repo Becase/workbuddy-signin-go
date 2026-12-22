@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -147,6 +149,41 @@ func TestNextScheduleText(t *testing.T) {
 	due := &AppState{LastPoll: float64(now.Add(-5 * time.Hour).Unix())}
 	if got := nextScheduleText(both, due, now); got != "12-22 08:00 轮询补签" {
 		t.Fatalf("轮询已到点应显示当前时间，得到 %s", got)
+	}
+}
+
+func TestLatestGrowthByAccount(t *testing.T) {
+	tmp := t.TempDir()
+	origLog := LOG_DIR
+	LOG_DIR = filepath.Join(tmp, "logs")
+	defer func() { LOG_DIR = origLog }()
+	if err := os.MkdirAll(LOG_DIR, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	appendLog(map[string]interface{}{"action": "auto", "account": "Sara", "result": "OK",
+		"detail": map[string]interface{}{"energy": 10, "growth": "能量 10，余额 100 积分"}})
+	appendLog(map[string]interface{}{"action": "auto", "account": "Tom", "result": "OK",
+		"detail": map[string]interface{}{"energy": 20,
+			"pending_activities": []interface{}{map[string]interface{}{"title": "看视频", "reward_credit": 5}}}})
+	appendLog(map[string]interface{}{"action": "auto", "account": "Sara", "result": "OK",
+		"detail": map[string]interface{}{"energy": 12}})
+	appendLog(map[string]interface{}{"action": "auto", "account": "", "result": "ALL", "summary": true,
+		"detail": map[string]interface{}{"energy": 99}})
+
+	rows := latestGrowthByAccount()
+	if len(rows) != 2 {
+		t.Fatalf("期望两个账号各一条，实际 %d: %+v", len(rows), rows)
+	}
+	if asString(rows[0]["account"]) != "Sara" || asInt(rows[0]["energy"], 0) != 12 {
+		t.Fatalf("Sara 应取最新一条（energy=12），得到 %+v", rows[0])
+	}
+	if asString(rows[1]["account"]) != "Tom" {
+		t.Fatalf("第二个账号应为 Tom，得到 %+v", rows[1])
+	}
+	tasks := asSlice(rows[1]["pending_activities"])
+	if len(tasks) != 1 || asString(asMap(tasks[0])["title"]) != "看视频" {
+		t.Fatalf("Tom 的待完成活动解析异常: %+v", tasks)
 	}
 }
 

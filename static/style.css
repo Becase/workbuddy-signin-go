@@ -85,10 +85,13 @@ input[type=number] { max-width: 160px; }
 .cred-table td { white-space: nowrap; }
 .cred-table td.wrap { white-space: normal; word-break: break-all; }
 .table-scroll { overflow-x: auto; }
-.row-actions { white-space: normal !important; }
-.row-actions .btn { margin: 2px 3px 2px 0; }
-.row-actions .row-more { width: auto; min-width: 82px; margin: 2px 3px 2px 0; padding: 5px 8px;
-  font-size: 12px; background: transparent; vertical-align: middle; }
+/* 操作列尽量单行排下；表格过宽时由 .table-scroll 横向滚动 */
+.row-actions { white-space: nowrap !important; }
+.row-actions .btn { margin: 0 3px 0 0; padding: 5px 8px; }
+.row-actions .row-more { width: auto; min-width: 62px; margin: 0; padding: 5px 6px;
+  font-size: 12px; background: transparent; vertical-align: middle; cursor: pointer; }
+/* 弹出菜单显式指定深色背景与文字色，避免系统默认的白底浅字看不清 */
+.row-actions .row-more option { background: var(--panel2); color: var(--text); }
 .account-results { display: flex; flex-direction: column; gap: 8px; }
 .account-result { background: #0f1721; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
 .account-result-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }

@@ -412,58 +412,89 @@ func latestCheckin() map[string]interface{} {
 	return map[string]interface{}{}
 }
 
+// growthFromLog 把一条日志里的成长中心明细解析成前端展示结构。
+func growthFromLog(item map[string]interface{}) map[string]interface{} {
+	detail := asMap(item["detail"])
+	if detail == nil {
+		return nil
+	}
+	if detail["energy"] == nil && detail["pending_activities"] == nil {
+		return nil
+	}
+	growthText := asString(detail["growth"])
+	parsed := parseGrowthText(growthText)
+	tasks := []interface{}{}
+	for _, t := range asSlice(detail["pending_activities"]) {
+		tm := asMap(t)
+		if tm == nil {
+			continue
+		}
+		title := asString(tm["title"])
+		if title == "" {
+			title = asString(tm["task_code"])
+		}
+		if title == "" {
+			title = "未命名任务"
+		}
+		tasks = append(tasks, map[string]interface{}{"title": title, "reward": tm["reward_credit"]})
+	}
+	energy := detail["energy"]
+	if energy == nil {
+		energy = parsed["energy"]
+	}
+	streak := parsed["growth_streak"]
+	if streak == nil {
+		streak = detail["growth_streak"]
+	}
+	credits := detail["remaining_credits"]
+	if credits == nil {
+		credits = parsed["credits"]
+	}
+	report := growthText
+	if report == "" {
+		report = asString(detail["report"])
+	}
+	if report == "" {
+		report = asString(item["report"])
+	}
+	return map[string]interface{}{
+		"account": asString(item["account"]),
+		"ts":      asString(item["ts"]), "action": asString(item["action"]), "report": report,
+		"energy": energy, "streak_days": streak, "remaining_credits": credits,
+		"credits_gained": detail["credits_gained"], "pending_activities": tasks,
+	}
+}
+
 func latestGrowth() map[string]interface{} {
 	for _, item := range readLogs("", "", 60) {
-		detail := asMap(item["detail"])
-		if detail == nil {
-			continue
-		}
-		if detail["energy"] == nil && detail["pending_activities"] == nil {
-			continue
-		}
-		growthText := asString(detail["growth"])
-		parsed := parseGrowthText(growthText)
-		tasks := []interface{}{}
-		for _, t := range asSlice(detail["pending_activities"]) {
-			tm := asMap(t)
-			if tm == nil {
-				continue
-			}
-			title := asString(tm["title"])
-			if title == "" {
-				title = asString(tm["task_code"])
-			}
-			if title == "" {
-				title = "未命名任务"
-			}
-			tasks = append(tasks, map[string]interface{}{"title": title, "reward": tm["reward_credit"]})
-		}
-		energy := detail["energy"]
-		if energy == nil {
-			energy = parsed["energy"]
-		}
-		streak := parsed["growth_streak"]
-		if streak == nil {
-			streak = detail["growth_streak"]
-		}
-		credits := detail["remaining_credits"]
-		if credits == nil {
-			credits = parsed["credits"]
-		}
-		report := growthText
-		if report == "" {
-			report = asString(detail["report"])
-		}
-		if report == "" {
-			report = asString(item["report"])
-		}
-		return map[string]interface{}{
-			"ts": asString(item["ts"]), "action": asString(item["action"]), "report": report,
-			"energy": energy, "streak_days": streak, "remaining_credits": credits,
-			"credits_gained": detail["credits_gained"], "pending_activities": tasks,
+		if g := growthFromLog(item); g != nil {
+			return g
 		}
 	}
 	return map[string]interface{}{}
+}
+
+// latestGrowthByAccount 每个账号各取最近一条成长中心记录，供仪表盘按账号展示。
+// 日志是倒序读取的，所以每个账号遇到的第一条就是它最新的一次。
+func latestGrowthByAccount() []map[string]interface{} {
+	seen := map[string]bool{}
+	out := []map[string]interface{}{}
+	for _, item := range readLogs("", "", 400) {
+		if item["summary"] == true {
+			continue
+		}
+		g := growthFromLog(item)
+		if g == nil {
+			continue
+		}
+		name := asString(g["account"])
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, g)
+	}
+	return out
 }
 
 func authSummary() map[string]interface{} {

@@ -124,7 +124,7 @@ async function loadState() {
   $('dash-report').textContent = latest.report || d.last_result || '暂无运行记录';
   $('dash-time').textContent = latest.ts ? ('记录时间 ' + latest.ts) : '';
   renderAccountResults(d.latest_accounts);
-  renderGrowth(d.growth);
+  renderGrowth(d.growth_accounts || (d.growth && d.growth.ts ? [d.growth] : []));
   $('about-kv').innerHTML = kvHtml([
     ['脚本', d.signin_exists ? 'signin.py 已加载' : 'signin.py 缺失'],
     ['登录方式', d.cli_exists ? '容器内扫码登录' : '需导入凭据'],
@@ -247,38 +247,40 @@ function listHtml(lines, emptyText) {
   return lines.map((s) => '<li>' + esc(s) + '</li>').join('');
 }
 
-function renderGrowth(g) {
-  const metrics = $('growth-metrics');
-  const lines = $('growth-lines');
-  const tasks = $('growth-tasks');
-  const head = $('growth-task-head');
-  if (!g || !g.ts) {
-    $('growth-time').textContent = '';
-    metrics.innerHTML = '';
-    lines.innerHTML = '<li class="muted">还没有成长中心记录，点上面「仅成长中心」跑一次就有数据。</li>';
-    head.classList.add('hidden');
-    tasks.innerHTML = '';
-    return;
-  }
-  $('growth-time').textContent = '更新于 ' + g.ts;
-  metrics.innerHTML = metricHtml([
+function growthCardHtml(g) {
+  const name = g.account || '未命名账号';
+  const metrics = metricHtml([
     ['能量', fmtNum(g.energy)],
     ['连签', g.streak_days === null || g.streak_days === undefined ? '-' : g.streak_days + ' 天'],
     ['积分余额', fmtNum(g.remaining_credits)],
     ['本次获得', g.credits_gained ? '+' + g.credits_gained : ''],
   ]);
-  lines.innerHTML = listHtml(splitReport(g.report), '本轮没有需要处理的事项');
+  const lines = listHtml(splitReport(g.report), '本轮没有需要处理的事项');
   const pending = (g.pending_activities || []).filter((t) => t && t.title);
-  if (pending.length) {
-    head.classList.remove('hidden');
-    head.textContent = '待完成活动（要做完才会自动发奖）';
-    tasks.innerHTML = pending
-      .map((t) => '<li>' + esc(t.title) + (t.reward ? ' <span class="tag">+' + esc(t.reward) + ' 积分</span>' : '') + '</li>')
-      .join('');
-  } else {
-    head.classList.add('hidden');
-    tasks.innerHTML = '';
+  const tasks = pending.length
+    ? '<div class="sub-head">待完成活动（要做完才会自动发奖）</div><ul class="plain-list">' +
+      pending.map((t) => '<li>' + esc(t.title) + (t.reward ? ' <span class="tag">+' + esc(t.reward) + ' 积分</span>' : '') + '</li>').join('') +
+      '</ul>'
+    : '';
+  return '<div class="card growth-card">' +
+    '<div class="card-head"><h3>成长中心动态 · ' + esc(name) + '</h3>' +
+    '<span class="muted small">' + (g.ts ? '更新于 ' + esc(g.ts) : '') + '</span></div>' +
+    (metrics ? '<div class="metric-row">' + metrics + '</div>' : '') +
+    '<ul class="plain-list">' + lines + '</ul>' +
+    tasks +
+    '</div>';
+}
+
+function renderGrowth(rows) {
+  const box = $('growth-cards');
+  if (!box) return;
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) {
+    box.innerHTML = '<div class="card"><div class="card-head"><h3>成长中心动态</h3></div>' +
+      '<div class="muted small">还没有成长中心记录，点上面「仅成长中心」跑一次就有数据。</div></div>';
+    return;
   }
+  box.innerHTML = list.map(growthCardHtml).join('');
 }
 
 function switchTab(tab) {
@@ -338,7 +340,7 @@ function credListHtml(rows) {
         '<button class="btn ghost small" data-acc-action="pause" data-name="' + esc(a.name) + '">' + action + '</button>' +
         '<button class="btn danger small" data-acc-action="delete" data-name="' + esc(a.name) + '">清除</button>' +
         '<select class="row-more" data-acc-more="' + esc(a.name) + '" aria-label="其他操作">' +
-          '<option value="">其他 ▾</option>' +
+          '<option value="" disabled selected hidden>其他</option>' +
           '<option value="import">导入凭据</option>' +
           '<option value="check">自检</option>' +
           '<option value="rename">重命名</option>' +

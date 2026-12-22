@@ -311,8 +311,10 @@ func (s *appServer) handleState(w http.ResponseWriter, r *http.Request) {
 		"next_schedule": nxt, "runs": st.Runs, "last_run": st.LastRun,
 		"last_result": st.LastResult, "latest": latest,
 		"latest_accounts": latestAccountResults(),
-		"checkin":         latestCheckin(), "growth": latestGrowth(),
-		"server_time": stampStr(), "signin_exists": true, "cli_exists": true,
+		"checkin":         latestCheckin(),
+		"growth":          latestGrowth(),
+		"growth_accounts": latestGrowthByAccount(),
+		"server_time":     stampStr(), "signin_exists": true, "cli_exists": true,
 	})
 }
 
