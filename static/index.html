@@ -136,6 +136,13 @@
       <div class="card">
         <div class="card-head"><h3>导入凭据文件</h3></div>
         <p class="muted small">如果已经在别的机器登录过 CodeBuddy CLI，可以粘贴 .info 文件内容或选择文件上传。同一账号重复导入只会更新凭据，不会产生第二行。</p>
+        <div class="path-hint">
+          <div class="path-hint-title">各客户端凭据位置</div>
+          <div><span>Windows 桌面端</span><code>%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\workbuddy-desktop.info</code><span class="muted">（AI 版文件名改为 workbuddy-desktop-ai.info）</span></div>
+          <div><span>macOS 桌面端</span><code>~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info</code></div>
+          <div><span>Linux / CodeBuddy CLI</span><code>~/.local/share/CodeBuddyExtension/Data/Public/auth/Tencent-Cloud.coding-copilot.info</code></div>
+          <div class="muted small">桌面端写出的通常是加密信封，容器解不开，需先导出明文；CLI 那份是明文，可直接导入。导入的是一次性快照，不会跟着本地客户端自动续期。</div>
+        </div>
         <textarea id="auth-import-text" rows="5" placeholder='粘贴 .info 文件的 JSON 内容'></textarea>
         <div class="btn-row">
           <input type="file" id="auth-file" accept=".info,.json,application/json">
