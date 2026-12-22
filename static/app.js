@@ -276,7 +276,7 @@ function renderGrowth(rows) {
   if (!box) return;
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) {
-    box.innerHTML = '<div class="card"><div class="card-head"><h3>成长中心动态</h3></div>' +
+    box.innerHTML = '<div class="card growth-empty"><div class="card-head"><h3>成长中心动态</h3></div>' +
       '<div class="muted small">还没有成长中心记录，点上面「仅成长中心」跑一次就有数据。</div></div>';
     return;
   }
