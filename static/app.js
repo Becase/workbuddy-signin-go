@@ -263,7 +263,7 @@ function growthCardHtml(g) {
       '</ul>'
     : '';
   return '<div class="card growth-card">' +
-    '<div class="card-head"><h3>成长中心动态 · ' + esc(name) + '</h3>' +
+    '<div class="card-head"><h3>' + esc(name) + '</h3>' +
     '<span class="muted small">' + (g.ts ? '更新于 ' + esc(g.ts) : '') + '</span></div>' +
     (metrics ? '<div class="metric-row">' + metrics + '</div>' : '') +
     '<ul class="plain-list">' + lines + '</ul>' +
@@ -276,7 +276,7 @@ function renderGrowth(rows) {
   if (!box) return;
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) {
-    box.innerHTML = '<div class="card growth-empty"><div class="card-head"><h3>成长中心动态</h3></div>' +
+    box.innerHTML = '<div class="card growth-empty">' +
       '<div class="muted small">还没有成长中心记录，点上面「仅成长中心」跑一次就有数据。</div></div>';
     return;
   }

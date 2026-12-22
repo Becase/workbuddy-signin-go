@@ -120,8 +120,9 @@ input[type=number] { max-width: 160px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
 .stat { margin-bottom: 0; }
+.growth-section { margin-bottom: 16px; }
 .growth-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.growth-cards .card { margin-bottom: 0; }
+.growth-cards .card { margin-bottom: 0; background: #111a25; }
 .growth-cards .metric { min-width: 84px; padding: 8px 10px; }
 .growth-empty { grid-column: 1 / -1; }
 .stat-label { font-size: 12px; color: var(--muted); }
