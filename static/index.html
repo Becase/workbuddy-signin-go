@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Ctext x='32' y='44' font-size='30' font-family='sans-serif' fill='%235eead4' text-anchor='middle'%3EWB%3C/text%3E%3C/svg%3E">
     <title>WorkBuddy 签到控制台</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=__APP_VERSION__">
 </head>
 <body>
 
@@ -38,7 +38,7 @@
       <div class="brand-mark small">WB</div>
       <div>
         <div class="brand-title">签到控制台</div>
-        <div class="brand-sub">WorkBuddy on NAS</div>
+        <div class="brand-sub">WorkBuddy signin<span class="brand-version">v__APP_VERSION__</span><a class="brand-repo" href="https://github.com/Becase/workbuddy-signin-go" target="_blank" rel="noopener noreferrer" title="GitHub 仓库" aria-label="GitHub 仓库"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
       </div>
     </div>
     <nav id="nav">
@@ -105,7 +105,11 @@
 
     <section class="page hidden" id="page-auth">
       <div class="card">
-        <div class="card-head"><h3>当前登录态</h3><button class="btn ghost small" id="auth-refresh">刷新</button></div>
+        <div class="card-head"><h3>全部账号与凭据</h3><button class="btn ghost small" id="auth-refresh">刷新</button></div>
+        <div id="cred-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>当前登录态</h3></div>
         <div class="kv" id="auth-kv"></div>
         <div class="btn-row">
           <button class="btn primary" id="auth-start">发起登录</button>
@@ -142,7 +146,7 @@
         <div class="card-head"><h3>命令面板</h3></div>
         <p class="muted small">九项功能一键执行，同一时间只允许一个任务运行。</p>
         <div class="field-row">
-          <label>指定账号（可留空）<input id="run-account" placeholder="留空表示按账号清单轮转"></label>
+          <label>指定账号（可留空）<input id="run-account" placeholder="留空 = 全部账号同时执行"></label>
         </div>
         <div class="action-grid" id="action-grid"></div>
       </div>
@@ -267,6 +271,6 @@
   </main>
 </div>
 
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=__APP_VERSION__"></script>
 </body>
 </html>

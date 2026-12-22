@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -123,8 +124,10 @@ func (s *appServer) routes() http.Handler {
 				http.Error(w, "index.html missing", 500)
 				return
 			}
+			// 把页面里的版本占位符替换成当前版本：静态资源带版本号，浏览器不会再用旧缓存。
+			html := bytes.ReplaceAll(data, []byte("__APP_VERSION__"), []byte(APP_VERSION))
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write(data)
+			_, _ = w.Write(html)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/static/") {
@@ -619,6 +622,7 @@ func (s *appServer) handleAccountsAction(w http.ResponseWriter, r *http.Request)
 func (s *appServer) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"auth": authSummary(), "cli_exists": true, "cli_path": "内置扫码登录（无需 CLI）",
+		"credentials": credentialInventory(),
 	})
 }
 

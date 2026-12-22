@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,6 +20,9 @@ const (
 	registryName    = "accounts.json"
 	lockName        = ".registry.lock"
 )
+
+// registryMu 串行化账号清单的“读取-修改-写回”，多个账号并发执行时不会互相覆盖运行记录。
+var registryMu sync.Mutex
 
 var accountNameRE = regexp.MustCompile(`^[0-9A-Za-z一-龥][0-9A-Za-z一-龥._-]{0,31}$`)
 
@@ -199,8 +203,8 @@ type credContext struct {
 	Entry *accountEntry
 }
 
-// credentialPlan 决定这一轮跑哪些凭据。
-func credentialPlan(explicit string, rotate bool) ([]credContext, []string, error) {
+// credentialPlan 决定这一轮跑哪些凭据：账号清单里的每个登录身份各跑一次，同一身份的多份快照只取一份。
+func credentialPlan(explicit string) ([]credContext, []string, error) {
 	warnings := []string{}
 	explicit = strings.TrimSpace(explicit)
 	if explicit != "" {
@@ -242,22 +246,6 @@ func credentialPlan(explicit string, rotate bool) ([]credContext, []string, erro
 	}
 
 	entries := reg.Accounts
-	if !rotate {
-		active := reg.Active
-		var picked []accountEntry
-		for _, e := range entries {
-			if e.Name == active {
-				picked = append(picked, e)
-			}
-		}
-		if len(picked) == 0 && len(entries) > 0 {
-			picked = []accountEntry{entries[0]}
-		}
-		if len(picked) > 1 {
-			picked = picked[:1]
-		}
-		entries = picked
-	}
 
 	// 按 uid 分组
 	groups := map[string][]accountEntry{}
@@ -271,26 +259,6 @@ func credentialPlan(explicit string, rotate bool) ([]credContext, []string, erro
 			order = append(order, key)
 		}
 		groups[key] = append(groups[key], e)
-	}
-	if rotate {
-		// 按组内最大 last_run_at 升序；没跑过的当前账号优先
-		sort.SliceStable(order, func(i, j int) bool {
-			gi, gj := groups[order[i]], groups[order[j]]
-			lastOf := func(g []accountEntry) string {
-				var last string
-				for _, e := range g {
-					if e.LastRunAt > last {
-						last = e.LastRunAt
-					}
-				}
-				return last
-			}
-			li, lj := lastOf(gi), lastOf(gj)
-			if li != lj {
-				return li < lj
-			}
-			return order[i] < order[j]
-		})
 	}
 
 	var contexts []credContext
@@ -390,7 +358,80 @@ func listAccounts() map[string]interface{} {
 	}
 }
 
+// credentialInventory 列出全部凭据：已绑定账号，加上当前登录态和导入的凭据文件。
+func credentialInventory() []map[string]interface{} {
+	rows := []map[string]interface{}{}
+	reg, regErr := loadRegistry()
+	boundByUID := map[string]string{}
+	if regErr == nil {
+		for _, e := range reg.Accounts {
+			if e.UID != "" {
+				boundByUID[e.UID] = e.Name
+			}
+		}
+	}
+
+	// 当前登录态 + 导入的凭据文件
+	seen := map[string]bool{}
+	_, candidates := findAuthFile()
+	for _, p := range candidates {
+		if p == "" || seen[p] {
+			continue
+		}
+		if st, err := os.Stat(p); err != nil || st.IsDir() {
+			continue
+		}
+		seen[p] = true
+		info := credentialInfo(p)
+		uid := asString(info["uid"])
+		source := "导入"
+		if p == CLI_AUTH_FILE {
+			source = "当前登录态"
+		}
+		status := "未绑定，签到时不执行"
+		if name := boundByUID[uid]; name != "" {
+			status = "已绑定为「" + name + "」"
+		}
+		rows = append(rows, map[string]interface{}{
+			"kind": "file", "name": "-", "source": source, "uid": uidHint(uid),
+			"expires_at": info["expires_at"], "days_left": info["days_left"],
+			"status": status, "file": filepath.Base(p),
+		})
+	}
+
+	// 已绑定账号
+	if regErr == nil {
+		for _, e := range reg.Accounts {
+			path := credentialPath(e)
+			_, statErr := os.Stat(path)
+			exists := statErr == nil
+			status := "参与签到"
+			switch {
+			case !exists:
+				status = "凭据文件缺失"
+			case e.Name == reg.Active:
+				status = "当前账号，参与签到"
+			}
+			row := map[string]interface{}{
+				"kind": "account", "name": e.Name, "source": "已绑定账号", "uid": uidHint(e.UID),
+				"expires_at": "", "days_left": nil, "status": status,
+				"file": filepath.Base(path), "active": e.Name == reg.Active,
+				"credential_exists": exists, "last_run_at": e.LastRunAt, "last_result": e.LastResult,
+			}
+			if exists {
+				info := credentialInfo(path)
+				row["expires_at"] = info["expires_at"]
+				row["days_left"] = info["days_left"]
+			}
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
 func bindAccount(name, source string, force bool) (map[string]interface{}, error) {
+	registryMu.Lock()
+	defer registryMu.Unlock()
 	if !validAccountName(name) {
 		return nil, &accountsError{"ERROR", "账号名无效：只能用中英文、数字、点、下划线、短横线，1-32 个字符"}
 	}
@@ -477,6 +518,8 @@ func bindAccount(name, source string, force bool) (map[string]interface{}, error
 }
 
 func useAccount(name string) (map[string]interface{}, error) {
+	registryMu.Lock()
+	defer registryMu.Unlock()
 	reg, err := loadRegistry()
 	if err != nil {
 		return nil, err
@@ -498,6 +541,8 @@ func useAccount(name string) (map[string]interface{}, error) {
 }
 
 func unbindAccount(name string) (map[string]interface{}, error) {
+	registryMu.Lock()
+	defer registryMu.Unlock()
 	reg, err := loadRegistry()
 	if err != nil {
 		return nil, err
@@ -542,6 +587,8 @@ func recordAccountRun(name string, out map[string]interface{}, code int, expecte
 	if name == "" || expected == nil {
 		return
 	}
+	registryMu.Lock()
+	defer registryMu.Unlock()
 	reg, err := loadRegistry()
 	if err != nil {
 		return

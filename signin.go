@@ -72,8 +72,11 @@ func findAuthFile() (string, []string) {
 	for _, p := range listInfoFiles(legacyDir) {
 		candidates = append(candidates, p)
 	}
-	for _, p := range listInfoFiles(AUTH_DIR) {
-		candidates = append(candidates, p)
+	// 手工导入与 CLI 登录写出的凭据。文件名带时间戳，倒序取最新的那份作为“当前登录态”，
+	// 这样连续导入两个账号再分别绑定时，第二次绑定拿到的是刚导入的账号。
+	imported := listInfoFiles(AUTH_DIR)
+	for i := len(imported) - 1; i >= 0; i-- {
+		candidates = append(candidates, imported[i])
 	}
 	for _, c := range candidates {
 		if st, err := os.Stat(c); err == nil && !st.IsDir() {

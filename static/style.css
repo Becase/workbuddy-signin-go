@@ -66,7 +66,17 @@ input[type=number] { max-width: 160px; }
   display: flex; flex-direction: column; padding: 18px 12px; position: sticky; top: 0; height: 100vh; }
 .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 22px; }
 .brand-title { font-weight: 600; font-size: 14px; }
-.brand-sub { font-size: 11px; color: var(--muted); }
+.brand-sub { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.brand-version { font-size: 10px; opacity: .85; }
+.brand-repo { display: inline-flex; align-items: center; color: var(--muted); }
+.brand-repo svg { width: 11px; height: 11px; display: block; }
+.brand-repo:hover { color: var(--text); }
+.cred-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cred-table th, .cred-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.cred-table th { font-weight: 500; font-size: 12px; color: var(--muted); }
+.cred-table tr:last-child td { border-bottom: 0; }
+.cred-table td { white-space: nowrap; }
+.cred-table td.wrap { white-space: normal; word-break: break-all; }
 #nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .nav-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
   padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted);

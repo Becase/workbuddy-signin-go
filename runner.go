@@ -115,7 +115,6 @@ type runOutcome struct {
 }
 
 func runActionOnce(action, account string) runOutcome {
-	b := newBudget(action, 1)
 	if !knownActions[action] {
 		return runOutcome{2, map[string]interface{}{
 			"result": "ERROR", "report": "未知命令：" + action, "needs_attention": true,
@@ -133,7 +132,7 @@ func runActionOnce(action, account string) runOutcome {
 		}}
 	}
 
-	contexts, warnings, err := credentialPlan(account, false)
+	contexts, warnings, err := credentialPlan(account)
 	if err != nil {
 		if ae, ok := err.(*accountsError); ok {
 			code := 1
@@ -144,16 +143,7 @@ func runActionOnce(action, account string) runOutcome {
 		}
 		return runOutcome{1, map[string]interface{}{"result": "ERROR", "report": err.Error(), "needs_attention": true}}
 	}
-	if len(contexts) == 0 {
-		return runOutcome{1, map[string]interface{}{"result": "NO_ACCOUNTS", "report": "账号清单里没有可执行的账号", "needs_attention": true}}
-	}
-
-	ctx := contexts[0]
-	out := runOneContext(b, action, ctx.Label, ctx.Path, ctx.Entry)
-	if len(warnings) > 0 {
-		out.Out["account_warnings"] = warnings
-	}
-	return out
+	return runContextsBatch(action, contexts, warnings)
 }
 
 func runOneContext(b *budget, action, label, path string, entry *accountEntry) runOutcome {
@@ -224,10 +214,9 @@ func runOneContext(b *budget, action, label, path string, entry *accountEntry) r
 	return runOutcome{code, out}
 }
 
-// runAllContexts 多账号轮转（auto/silent/growth/轮询）
+// runAllContexts 签到 / 成长中心 / 轮询类动作：所有账号一批同时执行。
 func runAllContexts(action, account string, trigger string) runOutcome {
-	b := newBudget(action, 1)
-	contexts, warnings, err := credentialPlan(account, true)
+	contexts, warnings, err := credentialPlan(account)
 	if err != nil {
 		if ae, ok := err.(*accountsError); ok {
 			code := 1
@@ -238,27 +227,57 @@ func runAllContexts(action, account string, trigger string) runOutcome {
 		}
 		return runOutcome{1, map[string]interface{}{"result": "ERROR", "report": err.Error()}}
 	}
+	return runContextsBatch(action, contexts, warnings)
+}
+
+// runContextsBatch 一批同时执行：每个账号各起一个 goroutine 跑同一动作，全部结束后按账号清单顺序汇总。
+// 只有一个账号时沿用单账号结果结构；多个账号时汇总成 ALL。
+func runContextsBatch(action string, contexts []credContext, warnings []string) runOutcome {
 	if len(contexts) == 0 {
 		return runOutcome{1, map[string]interface{}{"result": "NO_ACCOUNTS", "report": "账号清单里没有可执行的账号", "needs_attention": true}}
+	}
+	b := newBudget(action, len(contexts))
+	ones := make([]runOutcome, len(contexts))
+	var wg sync.WaitGroup
+	for i := range contexts {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					ones[i] = runOutcome{1, map[string]interface{}{
+						"result": "ERROR", "needs_attention": true,
+						"report": fmt.Sprintf("账号「%s」执行时出现异常：%v", contexts[i].Label, r),
+					}}
+				}
+			}()
+			ctx := contexts[i]
+			ones[i] = runOneContext(b, action, ctx.Label, ctx.Path, ctx.Entry)
+		}(i)
+	}
+	wg.Wait()
+
+	if len(ones) == 1 {
+		out := ones[0]
+		if len(warnings) > 0 {
+			out.Out["account_warnings"] = warnings
+		}
+		return out
 	}
 
 	results := []interface{}{}
 	overall := 0
 	credits := 0
-	quietAll := true
-	for _, ctx := range contexts {
-		one := runOneContext(b, action, ctx.Label, ctx.Path, ctx.Entry)
+	for i, one := range ones {
 		if one.Code != 0 {
 			overall = 1
 		}
 		credits += asInt(one.Out["credits_gained"], 0)
-		quiet := one.Out["idle"] == true && asString(one.Out["result"]) == "ALREADY"
-		quietAll = quietAll && quiet
 		row := map[string]interface{}{
-			"account": ctx.Label, "result": one.Out["result"],
+			"account": contexts[i].Label, "result": one.Out["result"],
 			"code": one.Code, "report": one.Out["report"],
 		}
-		for _, key := range []string{"remaining_credits", "pending_activities"} {
+		for _, key := range []string{"remaining_credits", "credits_gained", "energy", "growth_streak", "pending_activities"} {
 			if v, ok := one.Out[key]; ok {
 				row[key] = v
 			}
@@ -276,7 +295,7 @@ func runAllContexts(action, account string, trigger string) runOutcome {
 	out := map[string]interface{}{
 		"result": "ALL", "total": len(results), "accounts": results,
 		"credits_gained": credits, "needs_attention": overall != 0,
-		"report": fmt.Sprintf("共 %d 个账号 → %s", len(results), strings.Join(parts, "；")),
+		"report": fmt.Sprintf("共 %d 个账号已同时执行 → %s", len(results), strings.Join(parts, "；")),
 	}
 	if len(warnings) > 0 {
 		out["account_warnings"] = warnings
@@ -341,8 +360,7 @@ func runSigninTask(action, account, trigger string) string {
 
 	go func() {
 		var outcome runOutcome
-		// 多账号轮转仅用于 rotate 类命令；这里统一走 runActionOnce，
-		// 它内部会读取账号清单的当前账号。轮转由 scheduler/manual 的 runRotate 处理。
+		// 签到类动作走 runAllContexts：所有账号一批同时执行；其余命令由 runActionOnce 处理。
 		if action == "auto" || action == "silent" || action == "growth" || action == "silent-poll" || action == "silent-growth" {
 			outcome = runAllContexts(action, account, trigger)
 		} else {
@@ -466,6 +484,15 @@ func authSummary() map[string]interface{} {
 	if path == "" {
 		return map[string]interface{}{"present": false, "path": "", "uid": "", "format": "", "size": 0}
 	}
+	info := credentialInfo(path)
+	if uid := asString(info["uid"]); len(uid) > 8 {
+		info["uid"] = uid[:8]
+	}
+	return info
+}
+
+// credentialInfo 读取一份凭据文件的基本信息（uid 保留完整值，供账号匹配用）。
+func credentialInfo(path string) map[string]interface{} {
 	info := map[string]interface{}{
 		"present": true, "path": path, "uid": "", "format": "",
 		"size": int64(0), "expires_at": "", "refresh_expires_at": "", "days_left": nil,
@@ -499,9 +526,6 @@ func authSummary() map[string]interface{} {
 		}
 		if acct := asMap(data["account"]); acct != nil && uid == "" {
 			uid = asString(acct["uid"])
-		}
-		if len(uid) > 8 {
-			uid = uid[:8]
 		}
 		info["uid"] = uid
 		for key, field := range map[string]string{"expiresAt": "expires_at", "refreshExpiresAt": "refresh_expires_at"} {

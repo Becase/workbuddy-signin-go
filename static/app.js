@@ -256,7 +256,7 @@ function switchTab(tab) {
   document.querySelectorAll('.page').forEach((p) => p.classList.toggle('hidden', p.id !== 'page-' + tab));
   const titles = {
     dashboard: ['仪表盘', '容器运行状态与最近结果'],
-    auth: ['登录与凭据', 'CodeBuddy CLI 授权、凭据导入与离线自检'],
+    auth: ['登录与凭据', '扫码登录、全部账号与凭据、离线自检'],
     run: ['立即执行', '全部功能做成按钮，点一下就跑'],
     accounts: ['多账号', '绑定、切换与解绑'],
     logs: ['运行日志', '按日期查看、筛选与导出'],
@@ -273,10 +273,42 @@ function switchTab(tab) {
   if (tab === 'run') renderCaps();
 }
 
+function credExpiryText(a) {
+  if (!a.expires_at) return '-';
+  let text = '至 ' + String(a.expires_at).slice(0, 10);
+  if (a.days_left !== null && a.days_left !== undefined) {
+    text += a.days_left < 0 ? '（已过期）' : '（剩 ' + a.days_left + ' 天）';
+  }
+  return text;
+}
+
+function credListHtml(rows) {
+  if (!rows.length) {
+    return '<div class="muted small">还没有任何凭据：点下方「发起登录」扫码，或导入凭据文件。</div>';
+  }
+  const body = rows.map((a) => {
+    let color = '';
+    if (a.credential_exists === false || (a.days_left !== null && a.days_left !== undefined && a.days_left < 0)) color = 'var(--bad)';
+    else if (a.days_left !== null && a.days_left !== undefined && a.days_left <= 7) color = 'var(--warn)';
+    return '<tr>' +
+      '<td>' + (a.kind === 'account' ? '<b>' + esc(a.name) + '</b>' : '—') + '</td>' +
+      '<td>' + esc(a.source) + '</td>' +
+      '<td>' + esc(a.uid || '—') + '</td>' +
+      '<td' + (color ? ' style="color:' + color + '"' : '') + '>' + esc(credExpiryText(a)) + '</td>' +
+      '<td>' + esc(a.status) + '</td>' +
+      '<td class="wrap">' + esc(a.file || '—') + '</td>' +
+      '</tr>';
+  }).join('');
+  return '<table class="cred-table"><thead><tr><th>名称</th><th>来源</th><th>UID</th><th>有效期</th><th>状态</th><th>凭据文件</th></tr></thead><tbody>' + body + '</tbody></table>';
+}
+
 async function renderAuthStatus() {
   const r = await api('/api/auth/status');
   if (r.status !== 200) return;
   const a = r.data.auth || {};
+  const rows = Array.isArray(r.data.credentials) ? r.data.credentials : [];
+  $('cred-list').innerHTML = credListHtml(rows) +
+    '<div class="muted small" style="margin-top:10px">签到时执行的是「已绑定账号」。新扫码或导入的凭据，要先到「多账号」页绑定，才会参与签到。</div>';
   $('auth-kv').innerHTML = kvHtml([
     ['凭据状态', a.present ? '已写入' : '未找到'],
     ['格式', a.format || '-'],
@@ -338,6 +370,16 @@ async function runAction(action) {
 
 function metricHtmlFromTask(action, raw) {
   if (!raw || typeof raw !== 'object') return '';
+  if (Array.isArray(raw.accounts) && raw.accounts.length) {
+    return raw.accounts.map((a) => {
+      const who = a.account || '账号';
+      return metricHtml([
+        [who + ' 积分余额', fmtNum(a.remaining_credits)],
+        [who + ' 本次获得', a.credits_gained ? '+' + a.credits_gained : ''],
+        [who + ' 能量', fmtNum(a.energy)],
+      ]);
+    }).join('');
+  }
   if (raw.energy !== undefined || raw.streak_days !== undefined || raw.remaining_credits !== undefined) {
     return metricHtml([
       ['能量', fmtNum(raw.energy)],
@@ -405,11 +447,11 @@ async function renderAccounts() {
   const accounts = data.accounts;
   const active = data.active || '';
   if (!accounts.length) {
-    out.textContent = '还没有绑定任何账号。\n当前登录态已经可用，给账号起个名字，点下面「绑定当前登录态」就能存下来，方便以后多账号轮转。';
+    out.textContent = '还没有绑定任何账号。\n当前登录态已经可用，给账号起个名字，点下面「绑定当前登录态」就能存下来。绑定的账号会在签到时一批同时执行。';
     return;
   }
   const rows = [];
-  rows.push('已绑定 ' + accounts.length + ' 个账号，当前使用：' + (active || '未指定'));
+  rows.push('已绑定 ' + accounts.length + ' 个账号，当前账号：' + (active || '未指定') + '（签到时全部账号同时执行）');
   accounts.forEach((a) => {
     if (typeof a === 'string') {
       rows.push('· ' + a + (a === active ? '（当前）' : ''));
