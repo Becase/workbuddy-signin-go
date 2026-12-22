@@ -389,18 +389,21 @@ async function startAuthLogin() {
 async function renderAccounts() {
   const r = await api('/api/accounts');
   const out = $('acc-output');
-  if (!r.data.ok) {
-    out.textContent = r.data.error || r.data.output || '查询失败';
+  if (r.status !== 200) {
+    out.textContent = r.data.error || '查询失败';
     return;
   }
-  let parsed = null;
-  try { parsed = JSON.parse(r.data.output || '{}'); } catch (e) { parsed = null; }
-  if (!parsed || !Array.isArray(parsed.accounts)) {
-    out.textContent = r.data.output || '没有已绑定账号';
+  // Go 版直接返回结构化对象；同时兼容旧版 { ok, output: "<json>" } 格式。
+  let data = r.data;
+  if (data && typeof data.output === 'string') {
+    try { data = JSON.parse(data.output); } catch (e) { data = null; }
+  }
+  if (!data || !Array.isArray(data.accounts)) {
+    out.textContent = (r.data && r.data.output) || '查询失败';
     return;
   }
-  const accounts = parsed.accounts || [];
-  const active = parsed.active || '';
+  const accounts = data.accounts;
+  const active = data.active || '';
   if (!accounts.length) {
     out.textContent = '还没有绑定任何账号。\n当前登录态已经可用，给账号起个名字，点下面「绑定当前登录态」就能存下来，方便以后多账号轮转。';
     return;
@@ -416,9 +419,12 @@ async function renderAccounts() {
     if (!name) return;
     const bits = [];
     if (name === active) bits.push('当前');
+    if (a.uid) bits.push('UID ' + a.uid);
     if (a.expires_at) bits.push('有效期至 ' + a.expires_at.slice(0, 10));
+    if (a.credential_exists === false) bits.push('凭据文件缺失');
     rows.push('· ' + name + (bits.length ? '（' + bits.join('，') + '）' : ''));
   });
+  if (data.report) rows.push('', data.report);
   out.textContent = rows.join('\n');
 }
 
