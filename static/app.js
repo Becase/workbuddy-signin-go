@@ -75,8 +75,8 @@ function startRefresh() {
 async function healthCheck() {
   const r = await api('/api/health');
   const ok = r.status === 200 && r.data.ok;
-  $('health-dot').className = 'dot ' + (ok ? 'ok' : 'bad');
-  $('health-text').textContent = ok ? '容器在线' : '连接失败';
+  document.querySelectorAll('.health-dot').forEach((el) => { el.className = 'dot health-dot ' + (ok ? 'ok' : 'bad'); });
+  document.querySelectorAll('.health-text').forEach((el) => { el.textContent = ok ? '容器在线' : '连接失败'; });
   if (ok) $('server-time').textContent = r.data.time;
 }
 
@@ -335,12 +335,14 @@ function credListHtml(rows) {
     else if (a.days_left !== null && a.days_left !== undefined && a.days_left <= 7) color = 'var(--warn)';
     const action = a.paused ? '恢复' : '暂停';
     const result = a.last_result ? resultLabel(a.last_result) : '尚无记录';
+    const reportHtml = esc(result) + (a.last_report ? '<br><span class="muted small">' + esc(a.last_report) + '</span>' : '');
     return '<tr>' +
-      '<td><b>' + esc(a.name) + '</b>' + (a.paused ? ' <span class="tag warn">暂停</span>' : '') + '</td>' +
+      '<td class="acc-name-cell"><b>' + esc(a.name) + '</b>' + (a.paused ? ' <span class="tag warn">暂停</span>' : '') +
+        '<div class="acc-mobile-report">' + reportHtml + '</div></td>' +
       '<td>' + esc(a.uid || '—') + '</td>' +
       '<td' + (color ? ' style="color:' + color + '"' : '') + '>' + esc(credExpiryText(a)) + '</td>' +
       '<td>' + esc(accountStatusText(a)) + '</td>' +
-      '<td class="wrap">' + esc(result) + (a.last_report ? '<br><span class="muted small">' + esc(a.last_report) + '</span>' : '') + '</td>' +
+      '<td class="wrap col-result">' + reportHtml + '</td>' +
       '<td class="row-actions">' +
         '<button class="btn ghost small" data-acc-action="relogin" data-name="' + esc(a.name) + '">重新登录</button>' +
         '<button class="btn ghost small" data-acc-action="pause" data-name="' + esc(a.name) + '">' + action + '</button>' +
@@ -353,7 +355,7 @@ function credListHtml(rows) {
         '</select>' +
       '</td></tr>';
   }).join('');
-  return '<div class="table-scroll"><table class="cred-table"><thead><tr><th>名称</th><th>UID</th><th>有效期</th><th>状态</th><th>最近结果</th><th>操作</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+  return '<div class="table-scroll"><table class="cred-table"><thead><tr><th>名称</th><th>UID</th><th>有效期</th><th>状态</th><th class="col-result">最近结果</th><th>操作</th></tr></thead><tbody>' + body + '</tbody></table></div>';
 }
 
 let ACCOUNTS = [];
