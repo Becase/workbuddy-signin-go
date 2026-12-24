@@ -794,7 +794,7 @@ func parseBillingTime(v interface{}) (time.Time, bool) {
 	if s == "" {
 		return time.Time{}, false
 	}
-	for _, layout := range []string{"2006/01/02 15:04:05", "2006-01-02 15:04:05", time.RFC3339, "2006-01-02"} {
+	for _, layout := range []string{"2006/01/02 15:04:05", "2006-01-02 15:04:05", time.RFC3339Nano, time.RFC3339, "2006-01-02"} {
 		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
 			return t, true
 		}
@@ -807,11 +807,8 @@ func packageRemainCredits(e map[string]interface{}) float64 {
 	if asInt(e["CapacityType"], 0) == 4 {
 		return 0
 	}
-	if raw, exists := e["CapacityRemainPrecise"]; exists && raw != nil {
-		if v, ok := asFloat(raw); ok {
-			if v < 0 {
-				return 0
-			}
+	for _, key := range []string{"CapacityRemainPrecise", "CycleCapacityRemainPrecise"} {
+		if v, ok := asFloat(e[key]); ok && v >= 0 {
 			return v
 		}
 	}
@@ -837,8 +834,23 @@ func packageExpireTime(e map[string]interface{}) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// 与客户端 5.13.2 的 pe / me 保持一致；积分包接口需要显式传 PackageCodes。
+var paidPackageCodes = []string{
+	"TCACA_code_002_AkiJS3ZHF5", "TCACA_code_005_maRGyrHhw1", "TCACA_code_003_FAnt7lcmRT",
+	"TCACA_code_023_4xbGhMrE6q", "TCACA_code_026_BaESVICNoi", "TCACA_code_027_0FCGVA6vSa",
+	"TCACA_code_043_6oIkxT7Z0S", "TCACA_code_009_0XmEQc2xOf", "TCACA_code_038_OhvqZtiPKr",
+	"TCACA_code_036_lupO5WgNdG",
+}
+var freePackageCodes = []string{
+	"TCACA_code_001_PqouKr6QWV", "TCACA_code_008_cfWoLwvjU4", "TCACA_code_035_ArVxJcGDsm",
+	"TCACA_code_006_DbXS0lrypC", "TCACA_code_039_KRcQj7wUat", "TCACA_code_040_mi9rCYg46x",
+	"TCACA_code_007_nzdH5h4Nl0", "TCACA_code_028_NtpWi0jzXs", "TCACA_code_037_WxOD3MpI2o",
+	"TCACA_code_029_6wCGEWquYy", "TCACA_code_030_BjSt89qTvr",
+}
+
 // fetchExpiringCredits 汇总 days 天内到期的平台奖励积分与最早到期时间。
-// 数据来自付费/免费积分包接口；接口异常时返回已取得的部分，不打断签到主流程。
+// 请求口径对齐客户端「平台奖励积分 / 查看明细」：显式 PackageCodes + Status[0,3] + OnlyValidPeriod。
+// 接口异常时返回已取得的部分，不打断签到主流程。
 func fetchExpiringCredits(b *budget, headers map[string]string, endpoint string, days int) (float64, string, bool) {
 	if days <= 0 {
 		return 0, "", false
@@ -851,28 +863,36 @@ func fetchExpiringCredits(b *budget, headers map[string]string, endpoint string,
 
 	paths := []struct {
 		path  string
+		codes []string
 		extra map[string]interface{}
 	}{
-		{"/billing/meter/get-user-resource-paid-packages", map[string]interface{}{"NeedRenewInfo": true}},
-		{"/billing/meter/get-user-resource-free-packages", nil},
+		{"/billing/meter/get-user-resource-paid-packages", paidPackageCodes,
+			map[string]interface{}{"NeedRenewInfo": true}},
+		{"/billing/meter/get-user-resource-free-packages", freePackageCodes, nil},
 	}
 	for _, p := range paths {
-		for page := 1; page <= 20; page++ {
+		for page := 1; page <= 10; page++ {
 			if b.left() <= 2 {
 				return 0, "", false
 			}
 			payload := map[string]interface{}{
-				"PageNumber": page, "PageSize": 100,
-				"Status": []int{0, 3},
+				"PageNumber":         page,
+				"PageSize":           200,
+				"PackageCodes":       p.codes,
+				"Status":             []int{0, 3},
+				"OnlyValidPeriod":    true,
+				"IsDisplayTotalInfo": true,
 			}
 			for k, v := range p.extra {
 				payload[k] = v
 			}
 			code, body := post(b, endpoint+p.path, headers, payload, false)
 			if code < 200 || code >= 300 || !apiSuccess(code, body) {
+				fmt.Printf("[积分到期] %s 第 %d 页失败: HTTP %d, msg=%v\n", p.path, page, code, dig(body, "msg"))
 				break
 			}
 			accts := asSlice(dig(body, "Accounts"))
+			fmt.Printf("[积分到期] %s 第 %d 页返回 %d 条\n", p.path, page, len(accts))
 			for _, item := range accts {
 				e := asMap(item)
 				if e == nil {
@@ -892,7 +912,7 @@ func fetchExpiringCredits(b *budget, headers map[string]string, endpoint string,
 				}
 				found = true
 			}
-			if len(accts) < 100 {
+			if len(accts) < 200 {
 				break
 			}
 		}

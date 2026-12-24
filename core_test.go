@@ -245,6 +245,11 @@ func TestFetchExpiringCredits(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/billing/meter/get-user-resource-paid-packages", func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if len(asSlice(req["PackageCodes"])) == 0 || req["OnlyValidPeriod"] != true {
+			t.Errorf("付费积分包请求缺少 PackageCodes / OnlyValidPeriod: %+v", req)
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"code": 0, "data": map[string]interface{}{
 				"Accounts": []interface{}{
