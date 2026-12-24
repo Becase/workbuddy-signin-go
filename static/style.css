@@ -118,7 +118,7 @@ input[type=number] { max-width: 160px; }
 .main { flex: 1; min-width: 0; padding: 22px 28px 60px; }
 .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
 .top-meta { display: flex; align-items: center; gap: 14px; }
-.pill { padding: 4px 12px; border-radius: 20px; font-size: 12px; background: #2a2436; color: #e0c98a; border: 1px solid #4a3d28; }
+.pill { padding: 4px 12px; border-radius: 20px; font-size: 12px; background: #2a2436; color: #e0c98a; border: 1px solid #4a3d28; white-space: nowrap; }
 .pill.ok { background: #16302a; color: #8ce0ac; border-color: #2d5942; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 18px 20px; margin-bottom: 16px; }
@@ -192,6 +192,24 @@ input[type=number] { max-width: 160px; }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .growth-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 平板与手机：账号列表改为「一个账号一张卡片」，去掉横向滚动与窄列挤压 */
+  .table-scroll { overflow-x: visible; }
+  .cred-table, .cred-table tbody, .cred-table tr, .cred-table td { display: block; width: 100%; }
+  .cred-table thead { display: none; }
+  .cred-table tr { background: #111a25; border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 12px; }
+  .cred-table tr:last-child { margin-bottom: 0; }
+  .cred-table td { border-bottom: 0; padding: 3px 0; white-space: normal; }
+  .cred-table .acc-name-cell { min-width: 0; max-width: none; font-size: 14px; padding-bottom: 4px; }
+  .acc-mobile-report { display: block; margin-top: 7px; font-size: 12px; line-height: 1.55;
+    font-weight: 400; color: var(--muted); white-space: normal; word-break: break-word; }
+  .cred-table td[data-label] { display: inline-flex; align-items: baseline; gap: 6px;
+    width: auto; margin: 2px 18px 2px 0; }
+  .cred-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 11px; }
+  .cred-table td.col-result { display: none; }
+  .cred-table .row-actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%;
+    margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .cred-table .row-actions .btn, .cred-table .row-actions .row-more { margin: 0; }
 }
 @media (max-width: 700px) {
   #app { flex-direction: column; }
@@ -204,6 +222,7 @@ input[type=number] { max-width: 160px; }
     background: #101822; border-bottom: 1px solid var(--line); }
   .nav-item { width: auto; padding: 7px 10px; font-size: 12px; }
   .main { order: 3; padding: 16px; }
+  .topbar { flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   .side-foot { order: 4; padding: 16px; margin-top: auto; }
   .side-foot .dot-row { display: none; }
   .side-foot .btn.wide { margin-top: 0; }
@@ -216,11 +235,6 @@ input[type=number] { max-width: 160px; }
   .grid-4 .stat-foot { font-size: 10px; }
   .form-grid, .action-grid, .growth-cards { grid-template-columns: 1fr; }
   .btn-row.tight input, .btn-row.tight select { min-width: 0; }
-  /* 最近结果移到账号名下方单独显示，不再挤占表格列宽 */
-  .cred-table .col-result { display: none; }
-  .cred-table .acc-name-cell { min-width: 220px; max-width: 340px; white-space: normal; }
-  .acc-mobile-report { display: block; margin-top: 6px; font-size: 12px; line-height: 1.5;
-    font-weight: 400; color: var(--muted); white-space: normal; word-break: break-word; }
 }
 
 .channel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; align-items: start; }

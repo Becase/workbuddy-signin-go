@@ -339,9 +339,9 @@ function credListHtml(rows) {
     return '<tr>' +
       '<td class="acc-name-cell"><b>' + esc(a.name) + '</b>' + (a.paused ? ' <span class="tag warn">暂停</span>' : '') +
         '<div class="acc-mobile-report">' + reportHtml + '</div></td>' +
-      '<td>' + esc(a.uid || '—') + '</td>' +
-      '<td' + (color ? ' style="color:' + color + '"' : '') + '>' + esc(credExpiryText(a)) + '</td>' +
-      '<td>' + esc(accountStatusText(a)) + '</td>' +
+      '<td data-label="UID">' + esc(a.uid || '—') + '</td>' +
+      '<td data-label="有效期"' + (color ? ' style="color:' + color + '"' : '') + '>' + esc(credExpiryText(a)) + '</td>' +
+      '<td data-label="状态">' + esc(accountStatusText(a)) + '</td>' +
       '<td class="wrap col-result">' + reportHtml + '</td>' +
       '<td class="row-actions">' +
         '<button class="btn ghost small" data-acc-action="relogin" data-name="' + esc(a.name) + '">重新登录</button>' +
