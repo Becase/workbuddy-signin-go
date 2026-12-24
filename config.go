@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const APP_VERSION = "1.7.9"
+const APP_VERSION = "1.7.10"
 
 var (
 	DATA_DIR           = envDefault("DATA_DIR", "/app/data")
@@ -80,6 +80,34 @@ var defaultEnvKeys = []string{
 	"WORKBUDDY_BUDGET_SECONDS",
 	"WORKBUDDY_GROWTH_LOG_EMPTY",
 	"WORKBUDDY_AUTH_FILE",
+	"WORKBUDDY_CREDIT_EXPIRE_DAYS",
+	"WORKBUDDY_LOG_MAX_LINES",
+}
+
+// creditExpireDays 读取「快到期积分提醒天数」：留空默认 7，0 表示关闭提醒。
+func creditExpireDays() int {
+	raw := strings.TrimSpace(loadConfig().Env["WORKBUDDY_CREDIT_EXPIRE_DAYS"])
+	if raw == "" {
+		return 7
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return 7
+	}
+	return minInt(n, 365)
+}
+
+// logMaxLines 读取「单日日志条数上限」：留空默认 300，0 表示不限制。
+func logMaxLines() int {
+	raw := strings.TrimSpace(loadConfig().Env["WORKBUDDY_LOG_MAX_LINES"])
+	if raw == "" {
+		return 300
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return 300
+	}
+	return n
 }
 
 func defaultChannels() map[string]interface{} {
@@ -99,6 +127,8 @@ func defaultConfig() *Config {
 	for _, k := range defaultEnvKeys {
 		env[k] = ""
 	}
+	env["WORKBUDDY_CREDIT_EXPIRE_DAYS"] = "7"
+	env["WORKBUDDY_LOG_MAX_LINES"] = "300"
 	return &Config{
 		PasswordHash:  "",
 		SecretKey:     "",
@@ -257,6 +287,8 @@ var regexDate = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 func regexDateMatch(day string) bool { return regexDate.MatchString(day) }
 
+var logMu sync.Mutex
+
 func appendLog(record map[string]interface{}) {
 	rec := make(map[string]interface{}, len(record)+1)
 	for k, v := range record {
@@ -266,12 +298,35 @@ func appendLog(record map[string]interface{}) {
 		rec["ts"] = stampStr()
 	}
 	line, _ := json.Marshal(rec)
-	f, err := os.OpenFile(logPath(""), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	logMu.Lock()
+	defer logMu.Unlock()
+	path := logPath("")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
 	}
-	defer f.Close()
 	_, _ = f.Write(append(line, '\n'))
+	_ = f.Close()
+	if cap := logMaxLines(); cap > 0 {
+		trimLogFile(path, cap)
+	}
+}
+
+// trimLogFile 只保留最近 cap 行，避免单日日志文件无限累计。
+func trimLogFile(path string, cap int) {
+	if cap <= 0 {
+		return
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	if len(lines) <= cap {
+		return
+	}
+	kept := strings.Join(lines[len(lines)-cap:], "\n") + "\n"
+	_ = atomicWrite(path, []byte(kept), 0o644)
 }
 
 func readLogs(day, keyword string, limit int) []map[string]interface{} {
@@ -307,7 +362,7 @@ func readLogsFilter(day, keyword, account string, limit int) []map[string]interf
 		}
 		out = append(out, item)
 	}
-	if len(out) > limit {
+	if limit > 0 && len(out) > limit {
 		out = out[len(out)-limit:]
 	}
 	// 倒序

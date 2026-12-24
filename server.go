@@ -373,17 +373,17 @@ func (s *appServer) handleLogs(w http.ResponseWriter, r *http.Request) {
 		}
 		keyword := r.URL.Query().Get("keyword")
 		account := r.URL.Query().Get("account")
-		limit := 200
+		cap := logMaxLines()
+		limit := cap
 		if v := r.URL.Query().Get("limit"); v != "" {
-			if n, err := strconv.Atoi(v); err == nil {
+			if n, err := strconv.Atoi(v); err == nil && n > 0 {
 				limit = n
 			}
 		}
-		if limit < 1 {
-			limit = 1
-		}
-		if limit > 1000 {
-			limit = 1000
+		if cap > 0 {
+			limit = minInt(limit, cap)
+		} else if limit > 100000 {
+			limit = 100000
 		}
 		current := day
 		if current == "" {

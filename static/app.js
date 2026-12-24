@@ -256,6 +256,11 @@ function growthCardHtml(g) {
     ['本次获得', g.credits_gained ? '+' + g.credits_gained : ''],
   ]);
   const lines = listHtml(splitReport(g.report), '本轮没有需要处理的事项');
+  const expiring = (g.expiring_credits !== null && g.expiring_credits !== undefined && g.expiring_credits > 0)
+    ? '<div class="expiring-credits">' + esc(g.expiring_credits_days || 7) + ' 天内到期积分 <b>' + esc(g.expiring_credits) + '</b>' +
+      (g.expiring_credits_until ? '<span class="muted small">（最早 ' + esc(g.expiring_credits_until) + '）</span>' : '') +
+      '</div>'
+    : '';
   const pending = (g.pending_activities || []).filter((t) => t && t.title);
   const tasks = pending.length
     ? '<div class="sub-head">待完成活动（要做完才会自动发奖）</div><ul class="plain-list">' +
@@ -266,6 +271,7 @@ function growthCardHtml(g) {
     '<div class="card-head"><h3>' + esc(name) + '</h3>' +
     '<span class="muted small">' + (g.ts ? '更新于 ' + esc(g.ts) : '') + '</span></div>' +
     (metrics ? '<div class="metric-row">' + metrics + '</div>' : '') +
+    expiring +
     '<ul class="plain-list">' + lines + '</ul>' +
     tasks +
     '</div>';
@@ -561,7 +567,7 @@ async function renderLogs() {
   const date = $('log-date').value || '';
   const keyword = $('log-keyword').value.trim();
   const account = $('log-account').value || '';
-  const r = await api('/api/logs?date=' + encodeURIComponent(date) + '&keyword=' + encodeURIComponent(keyword) + '&account=' + encodeURIComponent(account) + '&limit=300');
+  const r = await api('/api/logs?date=' + encodeURIComponent(date) + '&keyword=' + encodeURIComponent(keyword) + '&account=' + encodeURIComponent(account));
   if (r.status !== 200) return;
   const days = r.data.days || [];
   const sel = $('log-date');
@@ -629,10 +635,17 @@ async function loadEnv() {
     WORKBUDDY_BUDGET_SECONDS: '单次时间预算（秒）',
     WORKBUDDY_GROWTH_LOG_EMPTY: '轮询空跑也写日志（1 开启）',
     WORKBUDDY_AUTH_FILE: '手动指定凭据路径',
+    WORKBUDDY_CREDIT_EXPIRE_DAYS: '快到期积分提醒天数',
+    WORKBUDDY_LOG_MAX_LINES: '单日日志条数上限',
+  };
+  const placeholders = {
+    WORKBUDDY_CREDIT_EXPIRE_DAYS: '默认 7，0 关闭提醒',
+    WORKBUDDY_LOG_MAX_LINES: '默认 300，0 不限制',
   };
   ENV_KEYS = ENV_KEYS.filter((k) => k !== 'WORKBUDDY_SERVERCHAN_SENDKEY');
   $('env-grid').innerHTML = ENV_KEYS.map((k) =>
-    '<label>' + esc(labels[k] || k) + '<input data-env="' + esc(k) + '" value="' + esc(r.data.env[k]) + '" placeholder="留空为默认"></label>'
+    '<label>' + esc(labels[k] || k) + '<input data-env="' + esc(k) + '" value="' + esc(r.data.env[k]) +
+    '" placeholder="' + esc(placeholders[k] || '留空为默认') + '"></label>'
   ).join('');
 }
 

@@ -2,8 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -184,6 +188,95 @@ func TestLatestGrowthByAccount(t *testing.T) {
 	tasks := asSlice(rows[1]["pending_activities"])
 	if len(tasks) != 1 || asString(asMap(tasks[0])["title"]) != "看视频" {
 		t.Fatalf("Tom 的待完成活动解析异常: %+v", tasks)
+	}
+}
+
+func TestLogMaxLinesAndCreditExpireDays(t *testing.T) {
+	tmp := t.TempDir()
+	origCfg, origLog := CONFIG_PATH, LOG_DIR
+	CONFIG_PATH = filepath.Join(tmp, "config.json")
+	LOG_DIR = filepath.Join(tmp, "logs")
+	defer func() { CONFIG_PATH, LOG_DIR = origCfg, origLog }()
+	if err := os.MkdirAll(LOG_DIR, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := defaultConfig()
+	cfg.Env["WORKBUDDY_LOG_MAX_LINES"] = "3"
+	saveConfig(cfg)
+
+	for i := 1; i <= 5; i++ {
+		appendLog(map[string]interface{}{"report": fmt.Sprintf("line-%d", i)})
+	}
+	items := readLogs("", "", 0)
+	if len(items) != 3 || asString(items[0]["report"]) != "line-5" || asString(items[2]["report"]) != "line-3" {
+		t.Fatalf("上限 3 应保留最近 3 条，得到 %+v", items)
+	}
+
+	cfg.Env["WORKBUDDY_LOG_MAX_LINES"] = "0"
+	saveConfig(cfg)
+	for i := 6; i <= 9; i++ {
+		appendLog(map[string]interface{}{"report": fmt.Sprintf("line-%d", i)})
+	}
+	if got := len(readLogs("", "", 0)); got != 7 {
+		t.Fatalf("上限 0 应不限制，期望 7 条，得到 %d", got)
+	}
+
+	if got := creditExpireDays(); got != 7 {
+		t.Fatalf("默认提醒天数应为 7，得到 %d", got)
+	}
+	cfg.Env["WORKBUDDY_CREDIT_EXPIRE_DAYS"] = "0"
+	saveConfig(cfg)
+	if got := creditExpireDays(); got != 0 {
+		t.Fatalf("配置为 0 应关闭提醒，得到 %d", got)
+	}
+	cfg.Env["WORKBUDDY_CREDIT_EXPIRE_DAYS"] = "14"
+	saveConfig(cfg)
+	if got := creditExpireDays(); got != 14 {
+		t.Fatalf("配置为 14 应返回 14，得到 %d", got)
+	}
+}
+
+func TestFetchExpiringCredits(t *testing.T) {
+	now := localNow()
+	in3 := now.AddDate(0, 0, 3)
+	in40 := now.AddDate(0, 0, 40)
+	expired := now.AddDate(0, 0, -1)
+	ts := func(tm time.Time) string { return strconv.FormatInt(tm.UnixMilli(), 10) }
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/billing/meter/get-user-resource-paid-packages", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"code": 0, "data": map[string]interface{}{
+				"Accounts": []interface{}{
+					map[string]interface{}{"CapacityRemainPrecise": 300, "DeductionEndTime": ts(in3)},
+					map[string]interface{}{"CapacityRemainPrecise": 9, "DeductionEndTime": ts(in3.Add(2 * time.Hour))},
+					map[string]interface{}{"CapacityRemainPrecise": 1500, "DeductionEndTime": ts(in40)},
+					map[string]interface{}{"CapacityRemainPrecise": 50, "DeductionEndTime": ts(expired)},
+					map[string]interface{}{"CapacityRemainPrecise": 999, "CapacityType": 4, "DeductionEndTime": ts(in3)},
+				},
+			},
+		})
+	})
+	mux.HandleFunc("/billing/meter/get-user-resource-free-packages", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"code": 0, "data": map[string]interface{}{
+				"Accounts": []interface{}{
+					map[string]interface{}{"CapacitySizePrecise": 20, "CapacityUsedPrecise": 5, "ExpiredTime": ts(in3.Add(4 * time.Hour))},
+				},
+			},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	b := &budget{started: time.Now(), seconds: 60}
+	total, until, ok := fetchExpiringCredits(b, map[string]string{}, srv.URL, 7)
+	wantUntil := in3.Format("2006-01-02 15:04")
+	if !ok || total != 324 || until != wantUntil {
+		t.Fatalf("期望 324、最早 %s，得到 total=%v until=%s ok=%v", wantUntil, total, until, ok)
+	}
+	if _, _, ok := fetchExpiringCredits(b, map[string]string{}, srv.URL, 0); ok {
+		t.Fatal("天数为 0 应关闭统计")
 	}
 }
 
