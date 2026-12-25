@@ -137,21 +137,21 @@ func TestNextScheduleText(t *testing.T) {
 	}
 
 	daily := ScheduleConfig{DailyEnabled: true, DailyTime: "09:30"}
-	if got := nextScheduleText(daily, &AppState{}, now); got != "12-22 09:30 每日签到" {
-		t.Fatalf("今天的每日签到未到点，期望 12-22 09:30，得到 %s", got)
+	if got := nextScheduleText(daily, &AppState{}, now); got != "2026-12-22 09:30:00 每日签到" {
+		t.Fatalf("今天的每日签到未到点，期望 2026-12-22 09:30:00，得到 %s", got)
 	}
 	done := &AppState{LastDaily: "2026-12-22"}
-	if got := nextScheduleText(daily, done, now); got != "12-23 09:30 每日签到" {
+	if got := nextScheduleText(daily, done, now); got != "2026-12-23 09:30:00 每日签到" {
 		t.Fatalf("今天已签到应顺延到明天，得到 %s", got)
 	}
 
 	both := ScheduleConfig{DailyEnabled: true, DailyTime: "00:05", PollEnabled: true, PollIntervalHours: 4}
 	pending := &AppState{LastPoll: float64(now.Add(-time.Hour).Unix())}
-	if got := nextScheduleText(both, pending, now); got != "12-22 11:00 轮询补签" {
-		t.Fatalf("下次应为轮询补签 11:00，得到 %s", got)
+	if got := nextScheduleText(both, pending, now); got != "2026-12-22 11:00:00 轮询补签" {
+		t.Fatalf("下次应为轮询补签 11:00:00，得到 %s", got)
 	}
 	due := &AppState{LastPoll: float64(now.Add(-5 * time.Hour).Unix())}
-	if got := nextScheduleText(both, due, now); got != "12-22 08:00 轮询补签" {
+	if got := nextScheduleText(both, due, now); got != "2026-12-22 08:00:00 轮询补签" {
 		t.Fatalf("轮询已到点应显示当前时间，得到 %s", got)
 	}
 }
@@ -233,6 +233,35 @@ func TestLogMaxLinesAndCreditExpireDays(t *testing.T) {
 	saveConfig(cfg)
 	if got := creditExpireDays(); got != 14 {
 		t.Fatalf("配置为 14 应返回 14，得到 %d", got)
+	}
+}
+
+func TestDisplayTimezone(t *testing.T) {
+	tmp := t.TempDir()
+	origCfg := CONFIG_PATH
+	CONFIG_PATH = filepath.Join(tmp, "config.json")
+	defer func() { CONFIG_PATH = origCfg }()
+
+	cfg := defaultConfig()
+	saveConfig(cfg)
+	if got := displayTimezone(); got != "Asia/Shanghai" {
+		t.Fatalf("默认时区应为 Asia/Shanghai，得到 %s", got)
+	}
+	cfg.Env["WORKBUDDY_TIMEZONE"] = "America/New_York"
+	saveConfig(cfg)
+	loc := displayLocation()
+	if loc.String() != "America/New_York" {
+		t.Fatalf("设置时区应生效，得到 %s", loc.String())
+	}
+	// 2026-12-25 00:30 +08:00 = 2026-12-24 11:30 -05:00
+	moment := time.Date(2026, 12, 25, 0, 30, 0, 0, time.FixedZone("CST", 8*3600))
+	if got := moment.In(loc).Format("2006-01-02 15:04"); got != "2026-12-24 11:30" {
+		t.Fatalf("时区换算错误，得到 %s", got)
+	}
+	cfg.Env["WORKBUDDY_TIMEZONE"] = "Invalid/Zone"
+	saveConfig(cfg)
+	if got := displayTimezone(); got != "CST" {
+		t.Fatalf("无效时区应回退到 CST(+08:00)，得到 %s", got)
 	}
 }
 

@@ -1,5 +1,43 @@
 const $ = (id) => document.getElementById(id);
+let DISPLAY_TZ = 'Asia/Shanghai';
 let CURRENT_TAB = 'dashboard';
+
+// 按设置里的时区统一展示时间；后端日志与上游接口的 naive 时间均按北京时间（UTC+8）解释。
+function activeTz() {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: DISPLAY_TZ });
+    return DISPLAY_TZ;
+  } catch (e) {
+    return 'Asia/Shanghai';
+  }
+}
+
+function formatInstant(date, withSeconds) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: activeTz(), year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  }).formatToParts(date);
+  const m = {};
+  for (const p of parts) if (p.type !== 'literal') m[p.type] = p.value;
+  if (m.hour === '24') m.hour = '00';
+  return m.year + '-' + m.month + '-' + m.day + ' ' + m.hour + ':' + m.minute + (withSeconds ? ':' + m.second : '');
+}
+
+const TIME_RE = /(\d{4})[-/](\d{2})[-/](\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?/g;
+
+function fmtTime(s) {
+  if (s == null) return '';
+  return String(s).replace(TIME_RE, (full, y, mo, d, h, mi, sec, off) => {
+    let date;
+    if (off) {
+      const norm = off.toUpperCase() === 'Z' ? 'Z' : (off.length === 5 ? off : off.slice(0, 3) + ':' + off.slice(3));
+      date = new Date(y + '-' + mo + '-' + d + 'T' + h + ':' + mi + ':' + (sec || '00') + norm);
+    } else {
+      date = new Date(y + '-' + mo + '-' + d + 'T' + h + ':' + mi + ':' + (sec || '00') + '+08:00');
+    }
+    return isNaN(date.getTime()) ? full : formatInstant(date, true);
+  });
+}
 let LOGIN_TIMER = null;
 let AUTH_LOGIN_SID = null;
 let TASK_TIMER = null;
@@ -10,7 +48,7 @@ let CAPS = [];
 let ENV_KEYS = [];
 
 function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+  return fmtTime(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[c]);
 }
@@ -38,7 +76,7 @@ async function api(path, opts = {}) {
 function setHint(id, text, kind) {
   const el = $(id);
   if (!el) return;
-  el.textContent = text || '';
+  el.textContent = fmtTime(text || '');
   el.className = 'hint' + (kind ? ' ' + kind : '');
 }
 
@@ -75,9 +113,20 @@ function startRefresh() {
 async function healthCheck() {
   const r = await api('/api/health');
   const ok = r.status === 200 && r.data.ok;
+  const tz = (ok && r.data.timezone) || DISPLAY_TZ;
+  const prevTz = DISPLAY_TZ;
+  DISPLAY_TZ = tz;
   document.querySelectorAll('.health-dot').forEach((el) => { el.className = 'dot health-dot ' + (ok ? 'ok' : 'bad'); });
   document.querySelectorAll('.health-text').forEach((el) => { el.textContent = ok ? '容器在线' : '连接失败'; });
-  if (ok) $('server-time').textContent = r.data.time;
+  document.querySelectorAll('.health-tz').forEach((el) => { el.textContent = ok ? ('· ' + tz) : ''; });
+  if (ok) $('server-time').textContent = fmtTime(r.data.time);
+  if (prevTz !== DISPLAY_TZ) {
+    loadState();
+    if (CURRENT_TAB === 'logs') renderLogs();
+    if (CURRENT_TAB === 'auth') renderAuthStatus();
+    if (CURRENT_TAB === 'schedule') loadSchedule();
+    if (CURRENT_TAB === 'notify') loadNotify();
+  }
 }
 
 async function boot() {
@@ -118,11 +167,11 @@ async function loadState() {
   const checkin = d.checkin || {};
   $('s-today').textContent = checkin.result ? resultLabel(checkin.result) : (d.last_result ? '已运行' : '尚无记录');
   $('s-today').title = checkin.result || '';
-  $('s-today-foot').textContent = checkin.ts || d.last_run || '等待首次执行';
-  $('s-next').textContent = d.next_schedule || '未启用';
+  $('s-today-foot').textContent = fmtTime(checkin.ts || d.last_run || '等待首次执行');
+  $('s-next').textContent = fmtTime(d.next_schedule || '未启用');
   $('s-runs').textContent = d.runs || 0;
-  $('dash-report').textContent = latest.report || d.last_result || '暂无运行记录';
-  $('dash-time').textContent = latest.ts ? ('记录时间 ' + latest.ts) : '';
+  $('dash-report').textContent = fmtTime(latest.report || d.last_result || '暂无运行记录');
+  $('dash-time').textContent = latest.ts ? ('记录时间 ' + fmtTime(latest.ts)) : '';
   renderAccountResults(d.latest_accounts);
   renderGrowth(d.growth_accounts || (d.growth && d.growth.ts ? [d.growth] : []));
   $('about-kv').innerHTML = kvHtml([
@@ -153,7 +202,7 @@ function renderAccountResults(rows) {
       '<span class="muted">' + esc(a.last_run_at || '') + '</span></div>' +
       '<div class="account-result-report">' + esc(a.last_report || '暂无运行记录') + '</div></div>';
   }).join('');
-  $('dash-time').textContent = newest ? ('记录时间 ' + newest) : '';
+  $('dash-time').textContent = newest ? ('记录时间 ' + fmtTime(newest)) : '';
 }
 
 function kvHtml(pairs) {
@@ -492,7 +541,7 @@ async function runAction(action) {
     $('run-summary').textContent = resultLabel((d.raw || {}).result);
     $('run-lines').innerHTML = listHtml(splitReport(d.report || (d.raw || {}).report), '这条命令没有输出事项');
     $('run-metrics').innerHTML = metricHtmlFromTask(d.action, d.raw || {});
-    $('run-output').textContent = JSON.stringify(d.raw || {}, null, 2) || d.stdout || '(无输出)';
+    $('run-output').textContent = fmtTime(JSON.stringify(d.raw || {}, null, 2) || d.stdout || '(无输出)');
     loadState();
   }, 1200);
 }
@@ -609,7 +658,7 @@ async function loadSchedule() {
     ['每日签到', s.daily_enabled ? ('启用 / ' + (s.daily_time || '')) : '停用'],
     ['轮询补签', s.poll_enabled ? ('启用 / 每 ' + s.poll_interval_hours + ' 小时') : '停用'],
     ['上次每日执行', st.last_daily || '尚未执行'],
-    ['上次轮询', st.last_poll ? new Date(st.last_poll * 1000).toLocaleString('zh-CN') : '尚未执行'],
+    ['上次轮询', st.last_poll ? formatInstant(new Date(st.last_poll * 1000), true) : '尚未执行'],
     ['累计运行次数', st.runs || 0],
   ]);
 }
@@ -639,10 +688,12 @@ async function loadEnv() {
     WORKBUDDY_AUTH_FILE: '手动指定凭据路径',
     WORKBUDDY_CREDIT_EXPIRE_DAYS: '快到期积分提醒天数',
     WORKBUDDY_LOG_MAX_LINES: '单日日志条数上限',
+    WORKBUDDY_TIMEZONE: '页面显示时区',
   };
   const placeholders = {
     WORKBUDDY_CREDIT_EXPIRE_DAYS: '默认 7，0 关闭提醒',
     WORKBUDDY_LOG_MAX_LINES: '默认 300，0 不限制',
+    WORKBUDDY_TIMEZONE: '默认 Asia/Shanghai，如 America/New_York',
   };
   ENV_KEYS = ENV_KEYS.filter((k) => k !== 'WORKBUDDY_SERVERCHAN_SENDKEY');
   $('env-grid').innerHTML = ENV_KEYS.map((k) =>
@@ -657,6 +708,7 @@ async function saveEnv() {
   const r = await api('/api/settings', { method: 'POST', body: { env } });
   setHint('env-msg', r.status === 200 ? '已保存' : (r.data.error || '保存失败'), r.status === 200 ? 'ok' : 'err');
   loadEnv();
+  healthCheck();
 }
 
 const NOTIFY_SCHEMA = [
@@ -861,7 +913,7 @@ function bindEvents() {
   };
   $('auth-doctor').onclick = async () => {
     const r = await api('/api/doctor');
-    $('doctor-out').textContent = r.data.output || r.data.error || '无输出';
+    $('doctor-out').textContent = fmtTime(r.data.output || r.data.error || '无输出');
   };
   $('auth-file').onchange = (e) => {
     const f = e.target.files[0];

@@ -184,7 +184,8 @@ func (s *appServer) routes() http.Handler {
 
 func (s *appServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"ok": true, "version": APP_VERSION, "auth": asInt(accountsSummary()["count"], 0) > 0, "time": stampStr(),
+		"ok": true, "version": APP_VERSION, "auth": asInt(accountsSummary()["count"], 0) > 0,
+		"time": stampStr(), "timezone": displayTimezone(),
 	})
 }
 
@@ -314,7 +315,7 @@ func (s *appServer) handleState(w http.ResponseWriter, r *http.Request) {
 		"checkin":         latestCheckin(),
 		"growth":          latestGrowth(),
 		"growth_accounts": latestGrowthByAccount(),
-		"server_time":     stampStr(), "signin_exists": true, "cli_exists": true,
+		"server_time":     stampStr(), "timezone": displayTimezone(), "signin_exists": true, "cli_exists": true,
 	})
 }
 
@@ -504,7 +505,7 @@ func (s *appServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 			env["WORKBUDDY_SERVERCHAN_SENDKEY"] = masked
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"env": env, "notify_enabled": asBool(cfg.Notify["enabled"]),
+			"env": env, "timezone": displayTimezone(), "notify_enabled": asBool(cfg.Notify["enabled"]),
 			"notify_stage": "本阶段不启用通知，配置仅保存",
 		})
 		return

@@ -81,6 +81,7 @@ input[type=number] { max-width: 160px; }
 /* 容器内在线状态：桌面端显示在侧栏底部，手机端移到 GitHub 图标旁 */
 .brand-health { display: none; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
 .brand-health .dot { width: 7px; height: 7px; }
+.health-tz { font-size: 11px; color: var(--muted); margin-left: 6px; white-space: nowrap; }
 .cred-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cred-table th, .cred-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .cred-table th { font-weight: 500; font-size: 12px; color: var(--muted); }

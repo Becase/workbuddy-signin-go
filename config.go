@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const APP_VERSION = "1.7.13"
+const APP_VERSION = "1.7.14"
 
 var (
 	DATA_DIR           = envDefault("DATA_DIR", "/app/data")
@@ -82,6 +82,7 @@ var defaultEnvKeys = []string{
 	"WORKBUDDY_AUTH_FILE",
 	"WORKBUDDY_CREDIT_EXPIRE_DAYS",
 	"WORKBUDDY_LOG_MAX_LINES",
+	"WORKBUDDY_TIMEZONE",
 }
 
 // creditExpireDays 读取「快到期积分提醒天数」：留空默认 7，0 表示关闭提醒。
@@ -110,6 +111,25 @@ func logMaxLines() int {
 	return n
 }
 
+// displayLocation 读取「页面显示时区」：默认 Asia/Shanghai，无效值回退到 UTC+8。
+// 仅用于展示，不改动调度与日志归档使用的北京时间基准。
+func displayLocation() *time.Location {
+	raw := strings.TrimSpace(loadConfig().Env["WORKBUDDY_TIMEZONE"])
+	if raw == "" {
+		raw = "Asia/Shanghai"
+	}
+	loc, err := time.LoadLocation(raw)
+	if err != nil {
+		if raw == "Asia/Shanghai" {
+			return time.FixedZone("Asia/Shanghai", 8*3600)
+		}
+		return time.FixedZone("CST", 8*3600)
+	}
+	return loc
+}
+
+func displayTimezone() string { return displayLocation().String() }
+
 func defaultChannels() map[string]interface{} {
 	return map[string]interface{}{
 		"wecom":      map[string]interface{}{"enabled": false, "webhook": ""},
@@ -129,6 +149,7 @@ func defaultConfig() *Config {
 	}
 	env["WORKBUDDY_CREDIT_EXPIRE_DAYS"] = "7"
 	env["WORKBUDDY_LOG_MAX_LINES"] = "300"
+	env["WORKBUDDY_TIMEZONE"] = "Asia/Shanghai"
 	return &Config{
 		PasswordHash:  "",
 		SecretKey:     "",

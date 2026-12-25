@@ -50,7 +50,7 @@ func nextScheduleText(sch ScheduleConfig, st *AppState, now time.Time) string {
 			best = c
 		}
 	}
-	return best.at.Format("01-02 15:04") + " " + best.label
+	return best.at.Format("2006-01-02 15:04:05") + " " + best.label
 }
 
 func schedulerWorker() {

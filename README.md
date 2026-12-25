@@ -33,6 +33,7 @@ Go 版做了三件事：
 - 多账号：凭据即账号，扫码或导入即自动加入；支持重命名、暂停/恢复、重新登录、清除，签到时所有账号一批同时执行
 - 多渠道通知：企业微信、邮箱、Server酱、钉钉、Bark、Telegram、自定义 Webhook
 - 日志：按天分文件，按账号筛选、关键字搜索、整份下载；多账号执行时每账号各记一条；单日条数上限可在设置里配置（默认 300，0 不限制）
+- 统一时区展示：页面全部时间按设置中的时区格式化为 `YYYY-MM-DD HH:MM:SS`（默认 `Asia/Shanghai`），生效时区显示在「容器在线」后
 - 失效告警：未登录、凭据过期、网络异常推送，标题写「签到异常」
 
 Web 版的前端页面（HTML/CSS/JS）原样复用，浏览器体验完全一致。
@@ -149,7 +150,8 @@ DATA_DIR=./data WEB_PORT=8080 ./workbuddy-signin-go
 | `LOG_RETENTION_DAYS` | `30` | 日志保留天数，`0` 不清理 |
 | `CONSOLE_URL` | 空 | 告警推送里带的控制台地址 |
 | `DATA_DIR` | `/app/data` | 数据目录 |
-| `TZ` | `Asia/Shanghai` | 时区（调度按北京时间，代码里固定 UTC+8，不依赖此变量） |
+| `TZ` | `Asia/Shanghai` | 容器系统时区（调度按北京时间，代码里固定 UTC+8，不依赖此变量） |
+| `WORKBUDDY_TIMEZONE` | `Asia/Shanghai` | 页面统一展示时区，可在「设置」中修改（如 `America/New_York`），不影响调度 |
 
 ## 数据、备份与升级
 
