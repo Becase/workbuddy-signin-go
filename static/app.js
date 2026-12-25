@@ -30,7 +30,7 @@ function fmtTime(s) {
   return String(s).replace(TIME_RE, (full, y, mo, d, h, mi, sec, off) => {
     let date;
     if (off) {
-      const norm = off.toUpperCase() === 'Z' ? 'Z' : (off.length === 5 ? off : off.slice(0, 3) + ':' + off.slice(3));
+      const norm = off.toUpperCase() === 'Z' ? 'Z' : (off.length === 6 ? off : off.slice(0, 3) + ':' + off.slice(3));
       date = new Date(y + '-' + mo + '-' + d + 'T' + h + ':' + mi + ':' + (sec || '00') + norm);
     } else {
       date = new Date(y + '-' + mo + '-' + d + 'T' + h + ':' + mi + ':' + (sec || '00') + '+08:00');
