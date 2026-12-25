@@ -278,7 +278,7 @@ func runContextsBatch(action string, contexts []credContext, warnings []string) 
 			"code": one.Code, "report": one.Out["report"],
 		}
 		for _, key := range []string{"remaining_credits", "credits_gained", "energy", "growth_streak", "pending_activities",
-			"expiring_credits", "expiring_credits_until", "expiring_credits_days"} {
+			"expiring_credits", "expiring_credits_until", "expiring_credits_days", "expiring_credits_items"} {
 			if v, ok := one.Out[key]; ok {
 				row[key] = v
 			}
@@ -466,6 +466,7 @@ func growthFromLog(item map[string]interface{}) map[string]interface{} {
 		"expiring_credits":       detail["expiring_credits"],
 		"expiring_credits_until": detail["expiring_credits_until"],
 		"expiring_credits_days":  detail["expiring_credits_days"],
+		"expiring_credits_items": detail["expiring_credits_items"],
 	}
 }
 

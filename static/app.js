@@ -328,10 +328,16 @@ function growthCardHtml(g) {
     ['本次获得', g.credits_gained ? '+' + g.credits_gained : ''],
   ]);
   const lines = listHtml(splitReport(g.report), '本轮没有需要处理的事项');
+  const expItems = Array.isArray(g.expiring_credits_items) ? g.expiring_credits_items : [];
+  const expDetail = expItems.length
+    ? '<div class="expiring-detail">' + expItems.slice(0, 8).map((it) =>
+      '<div class="expiring-detail-row"><span>' + esc(it.expire) + (it.name ? ' · ' + esc(it.name) : '') + '</span>' +
+      '<b>' + esc(it.credits) + ' 积分</b></div>').join('') +
+      (expItems.length > 8 ? '<div class="muted">… 另有 ' + (expItems.length - 8) + ' 笔</div>' : '') + '</div>'
+    : '';
   const expiring = (g.expiring_credits !== null && g.expiring_credits !== undefined && g.expiring_credits > 0)
     ? '<div class="expiring-credits">' + esc(g.expiring_credits_days || 7) + ' 天内到期积分 <b>' + esc(g.expiring_credits) + '</b>' +
-      (g.expiring_credits_until ? '<span class="muted small">（最早 ' + esc(g.expiring_credits_until) + '）</span>' : '') +
-      '</div>'
+      expDetail + '</div>'
     : '';
   const pending = (g.pending_activities || []).filter((t) => t && t.title);
   const tasks = pending.length

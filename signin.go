@@ -848,17 +848,28 @@ var freePackageCodes = []string{
 	"TCACA_code_029_6wCGEWquYy", "TCACA_code_030_BjSt89qTvr",
 }
 
-// fetchExpiringCredits 汇总 days 天内到期的平台奖励积分与最早到期时间。
+// packageName 尽量取积分包的可读名称；上游没有名称字段时返回空。
+func packageName(e map[string]interface{}) string {
+	for _, k := range []string{"PackageName", "Name", "Title", "SubscriptionPackageName"} {
+		if s := strings.TrimSpace(asString(e[k])); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// fetchExpiringCredits 汇总 days 天内到期的平台奖励积分、最早到期时间与逐笔明细。
 // 请求口径对齐客户端「平台奖励积分 / 查看明细」：显式 PackageCodes + Status[0,3] + OnlyValidPeriod。
 // 接口异常时返回已取得的部分，不打断签到主流程。
-func fetchExpiringCredits(b *budget, headers map[string]string, endpoint string, days int) (float64, string, bool) {
+func fetchExpiringCredits(b *budget, headers map[string]string, endpoint string, days int) (float64, string, []map[string]interface{}, bool) {
 	if days <= 0 {
-		return 0, "", false
+		return 0, "", nil, false
 	}
 	now := localNow()
 	deadline := now.AddDate(0, 0, days)
 	var total float64
 	var earliest time.Time
+	var items []map[string]interface{}
 	found := false
 
 	paths := []struct {
@@ -873,7 +884,7 @@ func fetchExpiringCredits(b *budget, headers map[string]string, endpoint string,
 	for _, p := range paths {
 		for page := 1; page <= 10; page++ {
 			if b.left() <= 2 {
-				return 0, "", false
+				return 0, "", nil, false
 			}
 			payload := map[string]interface{}{
 				"PageNumber":         page,
@@ -910,6 +921,14 @@ func fetchExpiringCredits(b *budget, headers map[string]string, endpoint string,
 				if !found || exp.Before(earliest) {
 					earliest = exp
 				}
+				item := map[string]interface{}{
+					"credits": math.Round(remain*100) / 100,
+					"expire":  exp.Format("2006-01-02 15:04"),
+				}
+				if name := packageName(e); name != "" {
+					item["name"] = name
+				}
+				items = append(items, item)
 				found = true
 			}
 			if len(accts) < 200 {
@@ -918,9 +937,12 @@ func fetchExpiringCredits(b *budget, headers map[string]string, endpoint string,
 		}
 	}
 	if !found {
-		return 0, "", false
+		return 0, "", nil, false
 	}
-	return math.Round(total*100) / 100, earliest.Format("2006-01-02 15:04"), true
+	sort.Slice(items, func(i, j int) bool {
+		return asString(items[i]["expire"]) < asString(items[j]["expire"])
+	})
+	return math.Round(total*100) / 100, earliest.Format("2006-01-02 15:04"), items, true
 }
 
 func fmtETA(arriveAt, serverNow interface{}) string {
@@ -1751,7 +1773,7 @@ func runGrowth(b *budget, headers map[string]string, endpoint string) (int, map[
 	}
 	remaining := fetchRemainingCredits(b, headers, endpoint)
 	expireDays := creditExpireDays()
-	expiringCredits, expiringUntil, hasExpiring := fetchExpiringCredits(b, headers, endpoint, expireDays)
+	expiringCredits, expiringUntil, expiringItems, hasExpiring := fetchExpiringCredits(b, headers, endpoint, expireDays)
 
 	tail := []string{}
 	if energy != nil {
@@ -1795,6 +1817,7 @@ func runGrowth(b *budget, headers map[string]string, endpoint string) (int, map[
 		out["expiring_credits"] = expiringCredits
 		out["expiring_credits_until"] = expiringUntil
 		out["expiring_credits_days"] = expireDays
+		out["expiring_credits_items"] = expiringItems
 	}
 	if len(pendingActivities) > 0 {
 		out["pending_activities"] = pendingActivities
@@ -1833,7 +1856,7 @@ func runDaily(b *budget, headers map[string]string, endpoint string) (int, map[s
 	out["growth"] = gout["report"]
 	out["growth_result"] = gout["result"]
 	for _, key := range []string{"remaining_credits", "pending_activities",
-		"expiring_credits", "expiring_credits_until", "expiring_credits_days"} {
+		"expiring_credits", "expiring_credits_until", "expiring_credits_days", "expiring_credits_items"} {
 		if v, ok := gout[key]; ok {
 			out[key] = v
 		}

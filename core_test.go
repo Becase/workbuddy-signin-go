@@ -304,12 +304,16 @@ func TestFetchExpiringCredits(t *testing.T) {
 	defer srv.Close()
 
 	b := &budget{started: time.Now(), seconds: 60}
-	total, until, ok := fetchExpiringCredits(b, map[string]string{}, srv.URL, 7)
+	total, until, items, ok := fetchExpiringCredits(b, map[string]string{}, srv.URL, 7)
 	wantUntil := in3.Format("2006-01-02 15:04")
-	if !ok || total != 324 || until != wantUntil {
-		t.Fatalf("期望 324、最早 %s，得到 total=%v until=%s ok=%v", wantUntil, total, until, ok)
+	if !ok || total != 324 || until != wantUntil || len(items) != 3 {
+		t.Fatalf("期望 324、最早 %s、3 笔明细，得到 total=%v until=%s items=%+v ok=%v", wantUntil, total, until, items, ok)
 	}
-	if _, _, ok := fetchExpiringCredits(b, map[string]string{}, srv.URL, 0); ok {
+	firstCredits, _ := asFloat(items[0]["credits"])
+	if firstCredits != 300 || asString(items[0]["expire"]) != wantUntil {
+		t.Fatalf("明细应按到期时间升序且首笔为 300，得到 %+v", items[0])
+	}
+	if _, _, _, ok := fetchExpiringCredits(b, map[string]string{}, srv.URL, 0); ok {
 		t.Fatal("天数为 0 应关闭统计")
 	}
 }
