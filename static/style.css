@@ -69,11 +69,16 @@ input[type=number] { max-width: 160px; }
 .hint.err { color: var(--bad); }
 
 #app { display: flex; min-height: 100vh; }
-.sidebar { width: 232px; flex: 0 0 232px; background: #101822; border-right: 1px solid var(--line);
-  display: flex; flex-direction: column; padding: 18px 12px; position: sticky; top: 0; height: 100vh; }
-.brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 22px; }
-.brand-title { font-weight: 600; font-size: 14px; }
-.brand-sub { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.sidebar { width: 128px; flex: 0 0 128px; background: #101822; border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; padding: 18px 8px; position: sticky; top: 0; height: 100vh; }
+.brand { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 4px 0 20px; }
+.sidebar .brand-mark.small { width: 100%; height: 32px; font-size: 13px; border-radius: 8px;
+  justify-content: center; padding: 0; }
+/* 与上方 WB 文字左对齐 */
+.brand-text { padding-left: 10px; }
+.brand-title { font-weight: 600; font-size: 14px; white-space: nowrap; }
+.brand-sub { font-size: 10px; color: var(--muted); white-space: nowrap; }
+.brand-meta { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
 .brand-version { font-size: 10px; opacity: .85; }
 .brand-repo { display: inline-flex; align-items: center; color: var(--muted); }
 .brand-repo svg { width: 11px; height: 11px; display: block; }
@@ -82,6 +87,8 @@ input[type=number] { max-width: 160px; }
 .brand-health { display: none; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
 .brand-health .dot { width: 7px; height: 7px; }
 .health-tz { font-size: 11px; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+/* 桌面/平板侧栏底部：时区单独一行，与「容器在线」对齐 */
+.dot-row .health-tz { flex: 0 0 100%; margin: 4px 0 0 0; padding-left: 16px; }
 .cred-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cred-table th, .cred-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .cred-table th { font-weight: 500; font-size: 12px; color: var(--muted); }
@@ -104,15 +111,15 @@ input[type=number] { max-width: 160px; }
 .account-result-top .muted { margin-left: auto; font-size: 11px; }
 .account-result-report { margin-top: 6px; font-size: 12px; color: var(--muted); word-break: break-word; }
 #nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
-.nav-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-  padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+.nav-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
   font-size: 13px; cursor: pointer; font-family: var(--font); }
 .nav-item:hover { background: var(--panel2); color: var(--text); }
 .nav-item.active { background: #1d324c; color: #cfe4ff; }
 .ico { width: 18px; text-align: center; font-size: 14px; }
 .side-foot { border-top: 1px solid var(--line); padding-top: 14px; }
-.dot-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 10px; padding-left: 6px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.dot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 10px; padding-left: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
 .dot.ok { background: var(--ok); }
 .dot.bad { background: var(--bad); }
 
@@ -220,9 +227,17 @@ input[type=number] { max-width: 160px; }
   #app { flex-direction: column; }
   /* 让品牌、导航、底部操作脱离侧栏容器，直接按纵向顺序排布，退出登录落到页面最底部 */
   .sidebar { display: contents; }
-  .brand { order: 1; padding: 12px 16px; background: #101822; border-bottom: 1px solid var(--line); }
-  .brand-sub { flex-wrap: wrap; white-space: normal; }
+  /* 手机端保留原来的横向品牌头：方形 WB + 右侧标题/副标题/版本/在线状态 */
+  .brand { order: 1; flex-direction: row; align-items: center; gap: 11px; padding: 12px 16px;
+    background: #101822; border-bottom: 1px solid var(--line); }
+  .sidebar .brand-mark.small { width: 38px; height: 38px; font-size: 13px; border-radius: 10px;
+    justify-content: center; padding: 0; flex: none; }
+  .brand-text { display: flex; flex-wrap: wrap; align-items: center; column-gap: 7px; padding-left: 0; min-width: 0; }
+  .brand-title { flex: 0 0 100%; }
+  .brand-sub { font-size: 10px; }
+  .brand-meta { display: inline-flex; align-items: center; gap: 7px; margin-top: 0; }
   .brand-health { display: inline-flex; }
+  .brand-health .health-tz::before { content: "· "; }
   #nav { order: 2; flex: none; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 10px 16px;
     background: #101822; border-bottom: 1px solid var(--line); }
   .nav-item { width: auto; padding: 7px 10px; font-size: 12px; }

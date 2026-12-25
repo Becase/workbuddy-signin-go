@@ -591,7 +591,7 @@ func credentialPlan(explicit string) ([]credContext, []string, error) {
 	if len(reg.Accounts) == 0 {
 		path, _ := findAuthFile()
 		if path == "" {
-			return nil, warnings, &accountsError{"NO_AUTH", "还没有任何账号，请在「登录与凭据」页扫码登录"}
+			return nil, warnings, &accountsError{"NO_AUTH", "还没有任何账号，请在「登录凭据」页扫码登录"}
 		}
 		return []credContext{{Label: "", Path: path, Entry: nil}}, warnings, nil
 	}
@@ -662,7 +662,7 @@ func listAccounts() map[string]interface{} {
 		}
 		names = append(names, asString(r["name"]))
 	}
-	report := "还没有任何账号；在「登录与凭据」页扫码登录即可加入"
+	report := "还没有任何账号；在「登录凭据」页扫码登录即可加入"
 	if len(rows) > 0 {
 		report = fmt.Sprintf("共 %d 个账号：%s", len(rows), strings.Join(names, "，"))
 		if paused > 0 {

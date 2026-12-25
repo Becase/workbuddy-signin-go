@@ -326,9 +326,9 @@ func buildMessage(action, result string, report string, detail interface{}, atte
 	lines := []string{prefix + "结果：" + cn, "详情：" + report}
 	if attention {
 		if CONSOLE_URL != "" {
-			lines = append(lines, "处理：打开控制台 "+CONSOLE_URL+" 查看「登录与凭据」")
+			lines = append(lines, "处理：打开控制台 "+CONSOLE_URL+" 查看「登录凭据」")
 		} else {
-			lines = append(lines, "处理：打开控制台「登录与凭据」重新登录")
+			lines = append(lines, "处理：打开控制台「登录凭据」重新登录")
 		}
 		lines = append(lines, "说明：凭据未恢复前，定时任务每次都会重试并失败")
 	}

@@ -148,7 +148,7 @@ func runOneContext(b *budget, action, label, path string, entry *accountEntry) r
 	if path == "" {
 		return runOutcome{1, map[string]interface{}{
 			"result": "MISSING", "needs_attention": true,
-			"report": "该账号的凭据副本已丢失，请在「登录与凭据」页点该账号的「重新登录」",
+			"report": "该账号的凭据副本已丢失，请在「登录凭据」页点该账号的「重新登录」",
 		}}
 	}
 	session, err := loadSession(path)
@@ -179,7 +179,7 @@ func runOneContext(b *budget, action, label, path string, entry *accountEntry) r
 		if expired := sessionExpired(session); expired != "" {
 			return runOutcome{1, map[string]interface{}{
 				"result": "EXPIRED", "needs_attention": true,
-				"report": fmt.Sprintf("该账号的登录凭据已于 %s 过期，请在「登录与凭据」页点该账号的「重新登录」", expired),
+				"report": fmt.Sprintf("该账号的登录凭据已于 %s 过期，请在「登录凭据」页点该账号的「重新登录」", expired),
 			}}
 		}
 	}

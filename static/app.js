@@ -138,7 +138,7 @@ async function healthCheck() {
   DISPLAY_TZ = tz;
   document.querySelectorAll('.health-dot').forEach((el) => { el.className = 'dot health-dot ' + (ok ? 'ok' : 'bad'); });
   document.querySelectorAll('.health-text').forEach((el) => { el.textContent = ok ? '容器在线' : '连接失败'; });
-  document.querySelectorAll('.health-tz').forEach((el) => { el.textContent = ok ? ('· ' + tz) : ''; });
+  document.querySelectorAll('.health-tz').forEach((el) => { el.textContent = ok ? tz : ''; });
   if (ok && r.data.time) {
     $('server-time').textContent = fmtTime(r.data.time);
     SERVER_TIME_MS = parseServerTimeMs(r.data.time);
@@ -170,7 +170,7 @@ async function loadState() {
   const auth = d.auth || {};
   const count = auth.count || 0;
   $('s-auth').textContent = count ? (count + ' 个账号') : '未登录';
-  let foot = count ? (auth.names || '') : '请到「登录与凭据」扫码或导入';
+  let foot = count ? (auth.names || '') : '请到「登录凭据」扫码或导入';
   if (auth.paused) foot += '｜暂停 ' + auth.paused;
   if (auth.days_left !== null && auth.days_left !== undefined) {
     if (auth.days_left < 0) foot += '｜凭据已过期，请重新登录';
@@ -209,7 +209,7 @@ function renderAccountResults(rows) {
   const box = $('dash-accounts');
   if (!box) return;
   if (!rows || !rows.length) {
-    box.innerHTML = '<div class="muted small">还没有账号，去「登录与凭据」扫码登录即可。</div>';
+    box.innerHTML = '<div class="muted small">还没有账号，去「登录凭据」扫码登录即可。</div>';
     return;
   }
   let newest = '';
@@ -373,7 +373,7 @@ function switchTab(tab) {
   document.querySelectorAll('.page').forEach((p) => p.classList.toggle('hidden', p.id !== 'page-' + tab));
   const titles = {
     dashboard: ['仪表盘', '容器运行状态与最近结果'],
-    auth: ['登录与凭据', '扫码登录、账号清单、离线自检'],
+    auth: ['登录凭据', '扫码登录、账号清单、离线自检'],
     run: ['立即执行', '全部功能做成按钮，点一下就跑'],
     logs: ['运行日志', '按日期、账号查看与导出'],
     schedule: ['定时任务', '每日签到与轮询补签'],
