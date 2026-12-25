@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 let DISPLAY_TZ = 'Asia/Shanghai';
+let SERVER_TIME_MS = Date.now();
 let CURRENT_TAB = 'dashboard';
 
 // 按设置里的时区统一展示时间；后端日志与上游接口的 naive 时间均按北京时间（UTC+8）解释。
@@ -51,6 +52,25 @@ function esc(s) {
   return fmtTime(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[c]);
+}
+
+// 「下次执行」当天只显示时分秒，跨日才显示年月日（按展示时区判断当日）
+function fmtNextSchedule(s) {
+  if (!s) return '未启用';
+  const text = fmtTime(s);
+  const m = text.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(.*)$/);
+  if (!m) return text;
+  const today = formatInstant(new Date(SERVER_TIME_MS), false).slice(0, 10);
+  return (m[1] === today ? '' : m[1] + ' ') + m[2] + m[3];
+}
+
+function parseServerTimeMs(s) {
+  const m = String(s || '').match(/^(\d{4})[-/](\d{2})[-/](\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?$/);
+  if (!m) return Date.now();
+  const off = m[8];
+  const norm = !off ? '+08:00' : (off.toUpperCase() === 'Z' ? 'Z' : (off.length === 6 ? off : off.slice(0, 3) + ':' + off.slice(3)));
+  const d = new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + norm);
+  return isNaN(d.getTime()) ? Date.now() : d.getTime();
 }
 
 async function api(path, opts = {}) {
@@ -119,7 +139,10 @@ async function healthCheck() {
   document.querySelectorAll('.health-dot').forEach((el) => { el.className = 'dot health-dot ' + (ok ? 'ok' : 'bad'); });
   document.querySelectorAll('.health-text').forEach((el) => { el.textContent = ok ? '容器在线' : '连接失败'; });
   document.querySelectorAll('.health-tz').forEach((el) => { el.textContent = ok ? ('· ' + tz) : ''; });
-  if (ok) $('server-time').textContent = fmtTime(r.data.time);
+  if (ok && r.data.time) {
+    $('server-time').textContent = fmtTime(r.data.time);
+    SERVER_TIME_MS = parseServerTimeMs(r.data.time);
+  }
   if (prevTz !== DISPLAY_TZ) {
     loadState();
     if (CURRENT_TAB === 'logs') renderLogs();
@@ -168,7 +191,7 @@ async function loadState() {
   $('s-today').textContent = checkin.result ? resultLabel(checkin.result) : (d.last_result ? '已运行' : '尚无记录');
   $('s-today').title = checkin.result || '';
   $('s-today-foot').textContent = fmtTime(checkin.ts || d.last_run || '等待首次执行');
-  $('s-next').textContent = fmtTime(d.next_schedule || '未启用');
+  $('s-next').textContent = fmtNextSchedule(d.next_schedule);
   $('s-runs').textContent = d.runs || 0;
   $('dash-report').textContent = fmtTime(latest.report || d.last_result || '暂无运行记录');
   $('dash-time').textContent = latest.ts ? ('记录时间 ' + fmtTime(latest.ts)) : '';
